@@ -20,7 +20,7 @@ def _replace_with_retry(tmp_name: str, path: Path, *, attempts: int = 8) -> None
     last_error: OSError | None = None
     for attempt in range(attempts):
         try:
-            _replace_with_retry(tmp_name, path)
+            os.replace(tmp_name, path)
             return
         except PermissionError as exc:
             last_error = exc
@@ -44,7 +44,7 @@ def atomic_write_json(path: Path, payload: dict[str, Any]) -> None:
         with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
             json.dump(payload, fh, indent=2, sort_keys=True, default=str)
             fh.write("\n")
-        os.replace(tmp_name, path)
+        _replace_with_retry(tmp_name, path)
     finally:
         if os.path.exists(tmp_name):
             os.unlink(tmp_name)
