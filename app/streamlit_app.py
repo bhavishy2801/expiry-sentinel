@@ -303,9 +303,9 @@ def panel_end() -> None:
     st.markdown("</div>", unsafe_allow_html=True)
 
 
-def plot(fig: go.Figure, height: int = 430) -> None:
+def plot(fig: go.Figure, height: int = 430, *, alt: str) -> None:
     fig.update_layout(height=height)
-    st.plotly_chart(fig, width="stretch", config={"displaylogo": False, "responsive": True})
+    st.plotly_chart(fig, width="stretch", config={"displaylogo": False, "responsive": True}, alt=alt)
 
 
 def style_fig(fig: go.Figure, *, height: int = 430, legend: bool = True) -> go.Figure:
@@ -334,7 +334,7 @@ def style_fig(fig: go.Figure, *, height: int = 430, legend: bool = True) -> go.F
     return fig
 
 
-@st.cache_data(show_spinner=False)
+@st.cache_data(show_spinner=False, max_entries=16)
 def read_json_cached(path: str) -> dict[str, Any] | None:
     p = Path(path)
     if not p.exists():
@@ -342,7 +342,7 @@ def read_json_cached(path: str) -> dict[str, Any] | None:
     return json.loads(p.read_text(encoding="utf-8"))
 
 
-@st.cache_data(show_spinner=False)
+@st.cache_data(show_spinner=False, max_entries=1)
 def load_labels() -> pl.DataFrame:
     path = ROOT / "data" / "labels" / "sebi_js_interim_order.csv"
     if not path.exists():
@@ -350,7 +350,7 @@ def load_labels() -> pl.DataFrame:
     return pl.read_csv(path).with_columns(pl.col("date").str.strptime(pl.Date, "%Y-%m-%d"))
 
 
-@st.cache_data(show_spinner=False)
+@st.cache_data(show_spinner=False, max_entries=2)
 def load_scored() -> pl.DataFrame:
     path = RESULTS / "tier1_banknifty_scored.parquet"
     if not path.exists():
@@ -358,7 +358,7 @@ def load_scored() -> pl.DataFrame:
     return pl.read_parquet(path)
 
 
-@st.cache_data(show_spinner=False)
+@st.cache_data(show_spinner=False, max_entries=4)
 def load_features(index: str) -> pl.DataFrame:
     path = FEATURES / f"index={index.upper()}" / "features.parquet"
     if not path.exists():
@@ -366,7 +366,7 @@ def load_features(index: str) -> pl.DataFrame:
     return pl.read_parquet(path)
 
 
-@st.cache_data(show_spinner=False)
+@st.cache_data(show_spinner=False, max_entries=80)
 def load_day_index_paths(index: str, day_iso: str, beta: float) -> pd.DataFrame:
     """Load one-day index/market minute bars and compute normalized/residual paths."""
 
@@ -401,7 +401,7 @@ def load_day_index_paths(index: str, day_iso: str, beta: float) -> pd.DataFrame:
     return out.reset_index().rename(columns={"timestamp": "time"})
 
 
-@st.cache_data(show_spinner=False)
+@st.cache_data(show_spinner=False, max_entries=32)
 def load_constituent_turnover_heatmap(index: str, day_iso: str, symbols: tuple[str, ...]) -> pd.DataFrame:
     """Return row-normalized 15-minute constituent turnover shares for a single day."""
 
@@ -585,7 +585,7 @@ def overview_tab(eval_payload: dict[str, Any] | None, holdout: dict[str, Any] | 
             fig.add_vline(x=0.5, line_dash="dot", line_color="#94a3b8", annotation_text="chance")
             fig.add_vline(x=0.65, line_dash="dash", line_color=COLORS["amber"], annotation_text="stop threshold")
             style_fig(fig, height=500)
-            plot(fig, 500)
+            plot(fig, 500, alt="Transparent and model-based detectors mostly fail to rank labeled days above chance.")
         else:
             st.info("No evaluation artifact found.")
         panel_end()
@@ -608,7 +608,7 @@ def overview_tab(eval_payload: dict[str, Any] | None, holdout: dict[str, Any] | 
             fig.update_xaxes(type="category", title="top-k expiry days")
             fig.update_yaxes(range=[0, 1.02], title="recall")
             style_fig(fig, height=500)
-            plot(fig, 500)
+            plot(fig, 500, alt="Recall remains incomplete even at the top thirty expiry-day ranks.")
         panel_end()
 
     panel_start("Primary population map", "Every primary expiry day. Labeled days are colored by their SEBI-order strategy; unlabeled days are not confirmed clean.")
@@ -627,7 +627,7 @@ def overview_tab(eval_payload: dict[str, Any] | None, holdout: dict[str, Any] | 
         fig.update_traces(marker={"size": 10, "line": {"width": 0.7, "color": "rgba(255,255,255,.35)"}})
         fig.update_yaxes(title="Strategy-A scorecard rank percentile", range=[0, 1.03])
         style_fig(fig, height=470)
-        plot(fig, 470)
+        plot(fig, 470, alt="Labeled days are dispersed through the scorecard rank distribution rather than clustered near one.")
     panel_end()
 
 
@@ -640,12 +640,12 @@ def expiry_tab() -> None:
     controls = st.columns([1.15, 0.8, 1.1])
     options = score_column_options()
     with controls[0]:
-        selected_label = st.selectbox("Detector / score", list(options), index=0)
+        selected_label = st.selectbox("Detector / score", list(options), index=0, key="intel_score")
     score_col = options[selected_label]
     with controls[1]:
-        strategy = st.radio("Feature family", ["A", "B"], horizontal=True, format_func=lambda x: "Strategy A" if x == "A" else "Strategy B")
+        strategy = st.radio("Feature family", ["A", "B"], horizontal=True, key="intel_family", format_func=lambda x: "Strategy A" if x == "A" else "Strategy B")
     with controls[2]:
-        top_n = st.slider("Heatmap rows", min_value=10, max_value=60, value=30, step=5)
+        top_n = st.slider("Heatmap rows", min_value=10, max_value=60, value=30, step=5, key="intel_heatmap_rows")
 
     zcols = [c for c in scored.columns if c.endswith("_z") and c.startswith(strategy)]
     rank_col = score_col.replace("_score", "_rank_pct")
@@ -664,7 +664,7 @@ def expiry_tab() -> None:
     )
     fig.update_yaxes(title=selected_label)
     style_fig(fig, height=480)
-    plot(fig, 480)
+    plot(fig, 480, alt="Expiry-day scores over time with labeled days highlighted among unlabeled days.")
     panel_end()
 
     left, right = st.columns([1.2, 0.8], gap="large")
@@ -683,7 +683,7 @@ def expiry_tab() -> None:
                 labels={"color": "z"},
             )
             style_fig(fig, height=max(430, 22 * len(heat)), legend=False)
-            plot(fig, max(430, 22 * len(heat)))
+            plot(fig, max(430, 22 * len(heat)), alt="High-scoring days show heterogeneous feature fingerprints rather than one uniform pattern.")
         panel_end()
 
     with right:
@@ -699,7 +699,7 @@ def expiry_tab() -> None:
             color_discrete_map={"intraday": COLORS["cyan"], "marking_close": COLORS["violet"], "unlabeled": "#64748b"},
         )
         style_fig(fig, height=430)
-        plot(fig, 430)
+        plot(fig, 430, alt="Labeled and unlabeled expiry-day score distributions overlap substantially.")
         panel_end()
 
     panel_start("Highest-scoring unlabeled expiry days", "Presented strictly as high-score public-data patterns, without attribution.")
@@ -714,7 +714,7 @@ def expiry_tab() -> None:
     ]
     table_cols = [c for c in table_cols if c in scored.columns]
     unlabeled = scored[scored["label_status"].eq("unlabeled")].sort_values(score_col, ascending=False).head(20)
-    st.dataframe(unlabeled[table_cols], width="stretch", hide_index=True)
+    st.dataframe(unlabeled[table_cols], width="stretch", hide_index=True, alt="Highest-scoring unlabeled expiry days without any attribution")
     panel_end()
 
 
@@ -772,7 +772,7 @@ def day_tab() -> None:
     datasets = {"BANKNIFTY": bank, "NIFTY": nifty}
     controls = st.columns([0.75, 1.2, 0.8])
     with controls[0]:
-        index = st.selectbox("Index", list(datasets), index=0)
+        index = st.selectbox("Index", list(datasets), index=0, key="day_index")
     df = datasets[index].copy()
     if df.empty:
         st.info(f"No feature table for {index}.")
@@ -782,9 +782,9 @@ def day_tab() -> None:
     default_day = date(2024, 1, 17) if index == "BANKNIFTY" and date(2024, 1, 17) in set(dates) else dates[-1]
     default_pos = list(dates).index(default_day)
     with controls[1]:
-        day = st.selectbox("Trading day", dates, index=default_pos, format_func=lambda d: pd.Timestamp(d).strftime("%d %b %Y · %a"))
+        day = st.selectbox("Trading day", dates, index=default_pos, key="day_date", format_func=lambda d: pd.Timestamp(d).strftime("%d %b %Y · %a"))
     with controls[2]:
-        forensic_mode = st.radio("Focus", ["A", "B", "All"], horizontal=True)
+        forensic_mode = st.radio("Focus", ["A", "B", "All"], horizontal=True, key="day_focus")
 
     row = df.loc[df["_day"].eq(day)].iloc[0]
     a_score = row.get("scorecard_A_score", np.nan)
@@ -811,7 +811,7 @@ def day_tab() -> None:
         paths = load_day_index_paths(index, pd.Timestamp(day).date().isoformat(), beta)
         if not paths.empty:
             fig = intraday_chart(paths, row.get("changepoint_time"), beta)
-            plot(fig, 480)
+            plot(fig, 480, alt="Beta-adjusted residual path with the data-detected changepoint and late close window.")
         else:
             st.info("Minute index bars are unavailable for this date.")
         panel_end()
@@ -832,7 +832,7 @@ def day_tab() -> None:
             fig.add_vline(x=2, line_dash="dash", line_color=COLORS["amber"])
             fig.add_vline(x=-2, line_dash="dash", line_color=COLORS["amber"])
             style_fig(fig, height=480, legend=False)
-            plot(fig, 480)
+            plot(fig, 480, alt="Feature z-scores compared against the frozen plus-or-minus-two thresholds.")
         else:
             st.info("No finite z-scores for this row.")
         panel_end()
@@ -855,7 +855,7 @@ def day_tab() -> None:
                     labels={"color": "share of symbol day turnover"},
                 )
                 style_fig(fig, height=max(420, 22 * len(heat)), legend=False)
-                plot(fig, max(420, 22 * len(heat)))
+                plot(fig, max(420, 22 * len(heat)), alt="Fifteen-minute constituent turnover concentration across the trading session.")
             else:
                 st.info("Constituent minute bars unavailable for this date.")
         panel_end()
@@ -885,7 +885,7 @@ def day_tab() -> None:
                 color_continuous_scale="viridis",
             )
             style_fig(fig, height=max(420, 22 * len(fp)), legend=False)
-            plot(fig, max(420, 22 * len(fp)))
+            plot(fig, max(420, 22 * len(fp)), alt="Pre-changepoint turnover is concentrated in the heaviest index constituents.")
         panel_end()
 
     panel_start("Raw row audit", "Exact feature/control values used for this day.")
@@ -906,7 +906,7 @@ def day_tab() -> None:
     ]
     audit = row[[c for c in audit_cols if c in row.index]].to_frame("value").reset_index().rename(columns={"index": "field"})
     audit["value"] = audit["value"].map(lambda x: "" if x is None else str(x))
-    st.dataframe(audit, width="stretch", hide_index=True)
+    st.dataframe(audit, width="stretch", hide_index=True, alt="Exact feature and control values for the selected trading day")
     panel_end()
 
 
@@ -920,7 +920,7 @@ def evaluation_tab(eval_payload: dict[str, Any] | None) -> None:
     display = detectors.drop(columns=["score_column"]).copy()
     for col in ["mean rank", "median rank", "R@10", "R@20", "R@30", "AUROC LB", "perm p"]:
         display[col] = display[col].map(lambda x, col=col: fmt(x, 4 if col == "perm p" else 3))
-    st.dataframe(display, width="stretch", hide_index=True)
+    st.dataframe(display, width="stretch", hide_index=True, alt="Frozen detector evaluation metrics including rank, recall, AUROC lower bound, and permutation significance")
     panel_end()
 
     left, right = st.columns([1.1, 0.9], gap="large")
@@ -928,7 +928,7 @@ def evaluation_tab(eval_payload: dict[str, Any] | None) -> None:
         panel_start("Label rank distribution", "Each point is one labeled day under the selected detector.")
         choices = detectors["detector"].tolist()
         default_idx = choices.index("scorecard_intraday") if "scorecard_intraday" in choices else 0
-        det = st.selectbox("Detector", choices, index=default_idx)
+        det = st.selectbox("Detector", choices, index=default_idx, key="eval_detector")
         scored = scored_pandas()
         row = detectors.loc[detectors["detector"].eq(det)].iloc[0]
         score_col = row["score_column"]
@@ -952,7 +952,7 @@ def evaluation_tab(eval_payload: dict[str, Any] | None) -> None:
             fig.add_vline(x=0.65, line_dash="dash", line_color=COLORS["amber"])
             fig.update_xaxes(title="rank percentile within expiry population", range=[0, 1.02])
             style_fig(fig, height=max(420, 28 * len(subset)), legend=False)
-            plot(fig, max(420, 28 * len(subset)))
+            plot(fig, max(420, 28 * len(subset)), alt="Individual labeled-day rank percentiles under the selected detector.")
         else:
             st.info("Rank column unavailable for this detector.")
         panel_end()
@@ -970,7 +970,7 @@ def evaluation_tab(eval_payload: dict[str, Any] | None) -> None:
             fig.update_xaxes(type="category")
             fig.update_yaxes(range=[0, 1.02])
             style_fig(fig, height=360)
-            plot(fig, 360)
+            plot(fig, 360, alt="Detection power rises only gradually as injected participation increases.")
         panel_end()
 
         panel_start("Baseline sensitivity", "Median rank / permutation p across baseline-window and labeled-exclusion variants.")
@@ -993,7 +993,7 @@ def evaluation_tab(eval_payload: dict[str, Any] | None) -> None:
             sdf = pd.DataFrame(rows)
             for col in ["A median", "A p", "B median", "B p"]:
                 sdf[col] = sdf[col].map(lambda x, col=col: fmt(x, 4 if col.endswith(" p") else 3))
-            st.dataframe(sdf, width="stretch", hide_index=True)
+            st.dataframe(sdf, width="stretch", hide_index=True, alt="Sensitivity of detector ranks to baseline window and exclusion of labeled days")
         panel_end()
 
     panel_start("Validity diagnostics", "Machine-generated placebo/confound diagnostics from the frozen evaluation artifact.")
@@ -1010,7 +1010,7 @@ def evaluation_tab(eval_payload: dict[str, Any] | None) -> None:
             )
         else:
             rows.append({"check": name, "available": "note", "headline": str(value)})
-    st.dataframe(pd.DataFrame(rows), width="stretch", hide_index=True)
+    st.dataframe(pd.DataFrame(rows), width="stretch", hide_index=True, alt="Machine-generated placebo and confound validity diagnostics")
     panel_end()
 
 
@@ -1039,7 +1039,7 @@ def qa_tab(qa: dict[str, Any] | None) -> None:
             fig = px.histogram(cash, x="missing_pct", nbins=30, marginal="box", color_discrete_sequence=[COLORS["cyan"]])
             fig.update_xaxes(title="missing minute share, %")
             style_fig(fig, height=400)
-            plot(fig, 400)
+            plot(fig, 400, alt="Most cash symbols have low missing-minute shares, with a small imperfect tail.")
         panel_end()
 
     with right:
@@ -1050,7 +1050,7 @@ def qa_tab(qa: dict[str, Any] | None) -> None:
             fig = px.bar(zdf, x="completeness", y="feature", orientation="h", color="completeness", color_continuous_scale="viridis")
             fig.update_xaxes(range=[0, 1.02])
             style_fig(fig, height=430, legend=False)
-            plot(fig, 430)
+            plot(fig, 430, alt="Most feature z-scores are complete, while strike-crossing coverage is much sparser.")
         panel_end()
 
     panel_start("Lowest-coverage series", "Raw minute-bar QA table sorted by missing share.")
@@ -1059,7 +1059,7 @@ def qa_tab(qa: dict[str, Any] | None) -> None:
         show = cash.sort_values("missing_share", ascending=False).head(25)[[c for c in cols if c in cash.columns]].copy()
         if "missing_share" in show:
             show["missing_share"] = show["missing_share"].map(lambda x: fmt(100 * float(x), 3) + "%")
-        st.dataframe(show, width="stretch", hide_index=True)
+        st.dataframe(show, width="stretch", hide_index=True, alt="Raw minute-bar series with the weakest coverage")
     notes = qa.get("notes", [])
     if notes:
         st.markdown('<div class="small-note">' + "<br/>".join("• " + esc(x) for x in notes) + "</div>", unsafe_allow_html=True)
@@ -1073,7 +1073,7 @@ def methods_tab(holdout: dict[str, Any] | None) -> None:
         if holdout:
             rows = pd.DataFrame(holdout.get("rows", []))
             if not rows.empty:
-                st.dataframe(rows, width="stretch", hide_index=True)
+                st.dataframe(rows, width="stretch", hide_index=True, alt="One-time NIFTY holdout scores and non-attributive explanations")
             metric = holdout.get("scorecard_marking_close", {})
             st.markdown(
                 f'<div class="reason-box">Mean rank percentile <strong>{esc(fmt(metric.get("mean_rank_pct")))}</strong>; '
@@ -1132,19 +1132,28 @@ def main() -> None:
     holdout = read_json_cached(str(RESULTS / "holdout_nifty_may2025.json"))
     qa = read_json_cached(str(RESULTS / "data_qa.json"))
 
-    tabs = st.tabs(["Overview", "Intelligence", "Day forensics", "Evaluation", "Data quality", "Methods"])
-    with tabs[0]:
-        overview_tab(eval_payload, holdout, qa)
-    with tabs[1]:
-        expiry_tab()
-    with tabs[2]:
-        day_tab()
-    with tabs[3]:
-        evaluation_tab(eval_payload)
-    with tabs[4]:
-        qa_tab(qa)
-    with tabs[5]:
-        methods_tab(holdout)
+    tabs = st.tabs(
+        ["Overview", "Intelligence", "Day forensics", "Evaluation", "Data quality", "Methods"],
+        on_change="rerun",
+    )
+    if tabs[0].open:
+        with tabs[0]:
+            overview_tab(eval_payload, holdout, qa)
+    if tabs[1].open:
+        with tabs[1]:
+            expiry_tab()
+    if tabs[2].open:
+        with tabs[2]:
+            day_tab()
+    if tabs[3].open:
+        with tabs[3]:
+            evaluation_tab(eval_payload)
+    if tabs[4].open:
+        with tabs[4]:
+            qa_tab(qa)
+    if tabs[5].open:
+        with tabs[5]:
+            methods_tab(holdout)
 
     st.markdown(
         '<div class="small-note" style="margin-top:1.5rem;text-align:center">'
