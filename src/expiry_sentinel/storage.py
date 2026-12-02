@@ -1,0 +1,90 @@
+"""Small storage helpers for hive-partitioned parquet and manifest bookkeeping."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import tempfile
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+import polars as pl
+
+
+def sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def atomic_write_json(path: Path, payload: dict[str, Any]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp_name = tempfile.mkstemp(prefix=path.name, dir=path.parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="\n") as fh:
+            json.dump(payload, fh, indent=2, sort_keys=True, default=str)
+            fh.write("\n")
+        os.replace(tmp_name, path)
+    finally:
+        if os.path.exists(tmp_name):
+            os.unlink(tmp_name)
+
+
+def hive_path(root: Path, partitions: dict[str, str | int], filename: str = "part.parquet") -> Path:
+    path = root
+    for key, value in partitions.items():
+        path /= f"{key}={value}"
+    return path / filename
+
+
+def write_parquet_partition(
+    df: pl.DataFrame,
+    root: Path,
+    partitions: dict[str, str | int],
+    filename: str = "part.parquet",
+) -> Path:
+    """Write one immutable partition, replacing it atomically enough for local rebuilds."""
+
+    path = hive_path(root, partitions, filename)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp.parquet")
+    df.write_parquet(tmp, compression="zstd")
+    os.replace(tmp, path)
+    return path
+
+
+def load_manifest(path: Path) -> dict[str, Any]:
+    if not path.exists():
+        return {"schema_version": 1, "artifacts": []}
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def record_manifest(
+    manifest_path: Path,
+    *,
+    path: Path,
+    source_url: str,
+    row_count: int,
+    artifact_type: str,
+) -> None:
+    """Append or replace a manifest entry for a generated artifact."""
+
+    manifest = load_manifest(manifest_path)
+    artifacts = manifest.setdefault("artifacts", [])
+    rel = str(path.relative_to(manifest_path.parent)) if path.is_relative_to(manifest_path.parent) else str(path)
+    artifacts[:] = [a for a in artifacts if a.get("path") != rel]
+    artifacts.append(
+        {
+            "path": rel,
+            "source_url": source_url,
+            "fetched_or_built_at": datetime.now(UTC).isoformat(),
+            "row_count": row_count,
+            "artifact_type": artifact_type,
+            "sha256": sha256_file(path) if path.exists() and path.is_file() else None,
+        }
+    )
+    atomic_write_json(manifest_path, manifest)
