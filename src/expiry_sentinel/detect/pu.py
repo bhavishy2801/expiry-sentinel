@@ -39,8 +39,6 @@ def prior_correct(probability: float, train_prevalence: float, assumed_prior: fl
             _logit(probability)
             + _logit(assumed_prior)
             - _logit(train_prevalence)
-            - _logit(1.0 - assumed_prior)
-            + _logit(1.0 - train_prevalence)
         )
     )
 

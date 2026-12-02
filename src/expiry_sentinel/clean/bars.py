@@ -88,29 +88,52 @@ def matrix_from_bars(
     volume = np.zeros((N_SESSION_MINUTES, n), dtype=float)
     present = np.zeros((N_SESSION_MINUTES, n), dtype=bool)
     duplicates = 0
-    symbol_pos = {symbol: i for i, symbol in enumerate(symbols)}
     dtype = df.schema.get("timestamp")
     working = df if isinstance(dtype, pl.Datetime) and dtype.time_zone == "Asia/Kolkata" else normalize_timestamps(df)
     day_df = working.filter(
         pl.col("timestamp").dt.date().eq(day),
         pl.col("symbol").cast(pl.String).is_in(symbols),
     )
-    for row in day_df.select("symbol", "timestamp", "open", "high", "low", "close", "volume").iter_rows(named=True):
-        symbol = str(row["symbol"])
-        j = symbol_pos.get(symbol)
-        if j is None:
-            continue
-        idx = minute_index(row["timestamp"])
-        if idx is None:
-            continue
-        if present[idx, j]:
-            duplicates += 1
-        open_raw[idx, j] = float(row["open"])
-        high[idx, j] = float(row["high"])
-        low[idx, j] = float(row["low"])
-        close_raw[idx, j] = float(row["close"])
-        volume[idx, j] = float(row["volume"] or 0.0)
-        present[idx, j] = True
+    if day_df.height:
+        minute_of_day = pl.col("timestamp").dt.hour().cast(pl.Int32) * 60 + pl.col("timestamp").dt.minute().cast(pl.Int32)
+        day_df = day_df.with_columns(
+            (minute_of_day - (9 * 60 + 15)).alias("minute_idx"),
+            pl.lit(1, dtype=pl.Int8).alias("_present"),
+        ).filter(
+            pl.col("minute_idx").ge(0),
+            pl.col("minute_idx").lt(N_SESSION_MINUTES),
+            pl.col("timestamp").dt.second().eq(0),
+            pl.col("timestamp").dt.microsecond().eq(0),
+        )
+        duplicates = int(day_df.height - day_df.unique(subset=["symbol", "minute_idx"]).height)
+
+        base = pl.DataFrame({"minute_idx": pl.arange(0, N_SESSION_MINUTES, eager=True)})
+
+        pivot = day_df.pivot(
+            values=["open", "high", "low", "close", "volume", "_present"],
+            index="minute_idx",
+            on="symbol",
+            aggregate_function="first",
+        )
+        aligned = base.join(pivot, on="minute_idx", how="left").sort("minute_idx")
+
+        def wide(field: str, *, fill_zero: bool = False) -> np.ndarray:
+            arr = np.zeros((N_SESSION_MINUTES, n), dtype=float) if fill_zero else np.full((N_SESSION_MINUTES, n), np.nan, dtype=float)
+            for j, symbol in enumerate(symbols):
+                column = f"{field}_{symbol}"
+                if column in aligned.columns:
+                    values = aligned.get_column(column).to_numpy().astype(float)
+                    if fill_zero:
+                        values = np.where(np.isfinite(values), values, 0.0)
+                    arr[:, j] = values
+            return arr
+
+        open_raw = wide("open")
+        high = wide("high")
+        low = wide("low")
+        close_raw = wide("close")
+        volume = wide("volume", fill_zero=True)
+        present = wide("_present", fill_zero=True).astype(bool)
 
     close = close_raw.copy()
     for j in range(n):

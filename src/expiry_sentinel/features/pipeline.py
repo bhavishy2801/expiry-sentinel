@@ -30,7 +30,7 @@ from expiry_sentinel.features.strategy_a import (
 from expiry_sentinel.features.strategy_b import TIER1_B_FEATURES, compute_strategy_b_raw
 from expiry_sentinel.features.types import DayFeatureInputs
 from expiry_sentinel.ingest.bhavcopy import extract_index_expiry_days
-from expiry_sentinel.ingest.index_meta import members_on, union_members
+from expiry_sentinel.ingest.index_meta import members_on, rebalance_dates, union_members
 from expiry_sentinel.ingest.local import load_bhavcopy, load_minute_bars
 from expiry_sentinel.storage import record_manifest, write_parquet_partition
 
@@ -41,15 +41,30 @@ class BarCache:
     """Small caching adapter around canonical minute-bar dataframes."""
 
     def __init__(self, cash_bars: pl.DataFrame, index_bars: pl.DataFrame) -> None:
-        self.cash_bars = cash_bars
-        self.index_bars = index_bars
+        self._cash_parts, self._cash_empty = self._partition_bars(cash_bars)
+        self._index_parts, self._index_empty = self._partition_bars(index_bars)
         self._matrix_cache: dict[tuple[str, date, tuple[str, ...]], BarMatrix] = {}
+        self._weight_warm_start: dict[tuple[tuple[str, ...], str], np.ndarray] = {}
+
+    @staticmethod
+    def _partition_bars(df: pl.DataFrame) -> tuple[dict[date, pl.DataFrame], pl.DataFrame]:
+        if df.height == 0:
+            return {}, df
+        enriched = df.with_columns(pl.col("timestamp").dt.date().alias("_matrix_date"))
+        parts: dict[date, pl.DataFrame] = {}
+        for key, part in enriched.partition_by("_matrix_date", as_dict=True, maintain_order=False).items():
+            day = key[0] if isinstance(key, tuple) else key
+            if isinstance(day, date):
+                parts[day] = part.drop("_matrix_date")
+        return parts, df.head(0)
 
     def matrix(self, dataset: str, day: date, symbols: Iterable[str]) -> BarMatrix:
         ordered = tuple(sorted(dict.fromkeys(symbols)))
         key = (dataset, day, ordered)
         if key not in self._matrix_cache:
-            df = self.cash_bars if dataset == "cash" else self.index_bars
+            parts = self._cash_parts if dataset == "cash" else self._index_parts
+            empty = self._cash_empty if dataset == "cash" else self._index_empty
+            df = parts.get(day, empty)
             self._matrix_cache[key] = matrix_from_bars(df, day, list(ordered))
         # Feature construction is strictly chronological and needs only a trailing estimation window
         # plus the declared next trading day. Evicting older aligned matrices bounds memory use without
@@ -114,9 +129,10 @@ def estimate_weights_for_day(
         total_rows += cm.close.shape[0]
         x = close_returns(cm.close)
         y = close_returns(im.close[:, 0])
-        # The frozen protocol estimates weights from trailing one-minute returns.
-        x_chunks.append(x)
-        y_chunks.append(y)
+        # The frozen protocol estimates weights from trailing five-minute returns.
+        x5, y5 = _sum_5min(x, y)
+        x_chunks.append(x5)
+        y_chunks.append(y5)
     if not x_chunks:
         return np.full(len(symbols), 1.0 / len(symbols)), True, 0.0
     x_all = np.concatenate(x_chunks, axis=0)
@@ -125,12 +141,18 @@ def estimate_weights_for_day(
     keep = availability >= 0.20
     if not np.any(keep):
         return np.full(len(symbols), 1.0 / len(symbols)), True, 0.0
-    estimate = constrained_weight_estimate(x_all[:, keep], y_all)
+    warm_key = (tuple(symbols), index_symbol)
+    full_warm = cache._weight_warm_start.get(warm_key)
+    subset_warm = full_warm[keep] if full_warm is not None and full_warm.shape == (len(symbols),) else None
+    if subset_warm is not None and subset_warm.sum() > 0:
+        subset_warm = subset_warm / float(subset_warm.sum())
+    estimate = constrained_weight_estimate(x_all[:, keep], y_all, initial_weights=subset_warm)
     weights = np.zeros(len(symbols), dtype=float)
     weights[keep] = estimate.weights
     total = float(weights.sum())
     weights = weights / total if total > 0 else np.full(len(symbols), 1.0 / len(symbols))
     fallback = estimate.fallback or int(keep.sum()) < max(2, int(np.ceil(0.7 * len(symbols))))
+    cache._weight_warm_start[warm_key] = weights.copy()
     return weights, bool(fallback), estimate.r2
 
 
@@ -198,7 +220,6 @@ def fo_aggregates(
     opt = fo_day.filter(
         pl.col("symbol").str.to_uppercase().eq(index_symbol.upper()),
         pl.col("instrument_type").is_in(["OPTIDX", "IDO"]),
-        pl.col("expiry_date").eq(day),
     )
     idx_fut = fo_day.filter(
         pl.col("symbol").str.to_uppercase().eq(index_symbol.upper()),
@@ -276,6 +297,7 @@ def build_day_inputs(
     target_symbols: list[str],
     market_index_symbol: str,
     market_symbols: list[str],
+    market_weight_symbols: list[str],
     day_type: str,
     fo: pl.DataFrame,
     cash_eod: pl.DataFrame,
@@ -294,8 +316,16 @@ def build_day_inputs(
     target_weights, target_weight_fallback, _target_r2 = estimate_weights_for_day(
         cache, trading_days, day, target_symbols, target_index_symbol
     )
-    market_weights, _market_weight_fallback, _market_r2 = estimate_weights_for_day(
-        cache, trading_days, day, market_symbols, market_index_symbol
+    market_weights_full, _market_weight_fallback, _market_r2 = estimate_weights_for_day(
+        cache, trading_days, day, market_weight_symbols, market_index_symbol
+    )
+    weight_by_symbol = {symbol: float(weight) for symbol, weight in zip(market_weight_symbols, market_weights_full, strict=False)}
+    market_weights = np.array([weight_by_symbol.get(symbol, 0.0) for symbol in market_symbols], dtype=float)
+    market_weight_total = float(market_weights.sum())
+    market_weights = (
+        market_weights / market_weight_total
+        if market_weight_total > 0
+        else np.full(len(market_symbols), 1.0 / max(1, len(market_symbols)))
     )
     beta, beta_fallback = estimate_beta_for_day(
         cache,
@@ -403,17 +433,22 @@ def finalize_a3_column(rows: list[dict[str, object]], *, baseline_window: int = 
         group_rows.sort(key=lambda r: cast(date, r["date"]))
         history: list[dict[str, object]] = []
         for row in group_rows:
-            baseline = [
-                cast(Iterable[float], x)
-                for x in (h.get("pre_turnover_by_symbol") for h in history)
-                if isinstance(x, (list, tuple))
+            baseline_rows = [h for h in history if isinstance(h.get("pre_turnover_by_symbol"), (list, tuple))]
+            baseline = [cast(Iterable[float], h.get("pre_turnover_by_symbol")) for h in baseline_rows]
+            baseline_symbols = [
+                cast(Iterable[str], h.get("constituent_symbols"))
+                for h in baseline_rows
+                if isinstance(h.get("constituent_symbols"), (list, tuple))
             ]
             current_turnover = row.get("pre_turnover_by_symbol")
             current_weights = row.get("constituent_weights")
+            current_symbols = row.get("constituent_symbols")
             row["A3"] = finalize_a3(
                 cast(Iterable[float], current_turnover if isinstance(current_turnover, (list, tuple)) else []),
                 baseline,
                 cast(Iterable[float], current_weights if isinstance(current_weights, (list, tuple)) else []),
+                current_symbols=cast(Iterable[str], current_symbols) if isinstance(current_symbols, (list, tuple)) else None,
+                baseline_symbols=baseline_symbols if len(baseline_symbols) == len(baseline) else None,
             )
             history.append(row)
             if len(history) > baseline_window:
@@ -446,6 +481,9 @@ def compute_feature_table(
     min_baseline_periods: int = 8,
     exclude_baseline_dates: set[date] | None = None,
     as_of: date | None = None,
+    include_nonexpiry: bool = True,
+    changepoint_search_start: time = time(10, 30),
+    changepoint_search_end: time = time(13, 30),
 ) -> pl.DataFrame:
     """Compute the merged Strategy A/B feature table for an index.
 
@@ -505,6 +543,9 @@ def compute_feature_table(
     rows: list[dict[str, object]] = []
     qa_rows: list[dict[str, object]] = []
     for day in days:
+        row_day_type = "expiry" if day in expiry_days else "nonexpiry"
+        if row_day_type == "nonexpiry" and not include_nonexpiry:
+            continue
         target_members = members_on(cfg.membership_key, day, settings=settings)
         market_members = members_on(cfg.market_membership_key, day, settings=settings)
         target_symbols = sorted({m.symbol for m in target_members})
@@ -515,6 +556,7 @@ def compute_feature_table(
             market_symbols = sorted({m.symbol for m in market_members})
         if not target_symbols or not market_symbols:
             continue
+        market_weight_symbols = sorted({m.symbol for m in market_members})
         inputs = build_day_inputs(
             cache,
             all_days,
@@ -524,13 +566,18 @@ def compute_feature_table(
             target_symbols=target_symbols,
             market_index_symbol=cfg.market_index,
             market_symbols=market_symbols,
-            day_type="expiry" if day in expiry_days else "nonexpiry",
+            market_weight_symbols=market_weight_symbols,
+            day_type=row_day_type,
             fo=fo,
             cash_eod=cash_eod,
         )
         if inputs is None:
             continue
-        a_row = compute_strategy_a_raw(inputs)
+        a_row = compute_strategy_a_raw(
+            inputs,
+            changepoint_search_start=changepoint_search_start,
+            changepoint_search_end=changepoint_search_end,
+        )
         b_row = compute_strategy_b_raw(inputs)
         row = _merge_rows(a_row, b_row)
         try:
@@ -591,7 +638,8 @@ def compute_feature_table(
         day: ("monthly" if day in monthly_days else "weekly_or_midmonth")
         for day in expiry_days
     }
-    df = add_control_columns(df, expiry_types=expiry_types, index=cfg.index)
+    rebalance = set(rebalance_dates(cfg.membership_key, start, end, settings=settings))
+    df = add_control_columns(df, rebalance_dates=rebalance, expiry_types=expiry_types, index=cfg.index)
     return df.sort("date")
 
 

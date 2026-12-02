@@ -10,8 +10,10 @@ from datetime import date, datetime, time, timedelta
 from typing import Literal
 
 import numpy as np
+import polars as pl
 
 from expiry_sentinel.clean.bars import session_minutes
+from expiry_sentinel.config import Settings
 from expiry_sentinel.features.blocks import minute_mask
 from expiry_sentinel.features.strategy_a import compute_strategy_a_raw
 from expiry_sentinel.features.strategy_b import compute_strategy_b_raw
@@ -86,8 +88,11 @@ def inject_day(inputs: DayFeatureInputs, spec: InjectionSpec) -> DayFeatureInput
     else:
         patches = [(time(14, 30), time(15, 29), spec.direction)]
     close = injected.constituent_close.copy()
+    volume = injected.constituent_volume.copy()
     index_close = injected.index_close.copy()
     for start, end, direction in patches:
+        participation_mask = minute_mask(injected.times, start, end)
+        volume[participation_mask, :] *= 1.0 + spec.q_fraction
         sigma_daily = _daily_volatility(index_close)
         impact = sqrt_impact(spec.q_fraction, sigma_daily, spec.impact_coefficient) * direction
         close = _apply_impact(
@@ -108,6 +113,7 @@ def inject_day(inputs: DayFeatureInputs, spec: InjectionSpec) -> DayFeatureInput
         )
         index_close = index_2d[:, 0]
     injected.constituent_close = close
+    injected.constituent_volume = volume
     injected.index_close = index_close
     return injected
 
@@ -212,6 +218,147 @@ def power_curve(
                 "valid": valid,
                 "clean_threshold_q95": threshold,
                 "power": hits / valid if valid else math.nan,
+            }
+        )
+    return rows
+
+
+
+def load_real_day_inputs(index: str, days: Sequence[date], *, settings: Settings | None = None) -> dict[date, DayFeatureInputs]:
+    """Reconstruct point-in-time real-market inputs for selected days.
+
+    This reuses the same membership, trailing-weight, beta, bhavcopy and alignment code as feature
+    construction. It is intentionally explicit and comparatively slow; injection runs use only a small
+    selected set of low-score expiry days.
+    """
+
+    from expiry_sentinel.calendar import trading_days_from_bars
+    from expiry_sentinel.config import get_settings, index_config
+    from expiry_sentinel.features.pipeline import BarCache, build_day_inputs
+    from expiry_sentinel.ingest.index_meta import members_on, union_members
+    from expiry_sentinel.ingest.local import load_bhavcopy, load_minute_bars
+
+    settings = settings or get_settings()
+    if not days:
+        return {}
+    cfg = index_config(index)
+    min_day = min(days)
+    max_day = max(days)
+    load_start = min_day - timedelta(days=70)
+    load_end = max_day + timedelta(days=10)
+    target_union = union_members(cfg.membership_key, load_start, max_day, settings=settings)
+    market_union = union_members(cfg.market_membership_key, load_start, max_day, settings=settings)
+    symbols = {m.symbol for m in target_union + market_union if m.symbol}
+    cash_bars = load_minute_bars(
+        settings.raw_dir / "upstox" / "minute",
+        dataset="cash",
+        symbols=symbols,
+        start=load_start,
+        end=load_end,
+    )
+    index_bars = load_minute_bars(
+        settings.raw_dir / "upstox" / "minute",
+        dataset="index",
+        symbols={cfg.index, cfg.market_index, "INDIAVIX"},
+        start=load_start,
+        end=load_end,
+    )
+    target_index_bars = index_bars.filter(pl.col("symbol") == cfg.index)
+    all_days = trading_days_from_bars(target_index_bars)
+    relevant_symbols = {m.symbol.upper() for m in target_union} | {cfg.bhavcopy_symbol.upper()}
+    fo = load_bhavcopy(settings.raw_dir / "bhavcopy", "fo", load_start, load_end, symbols=relevant_symbols)
+    cash_eod = load_bhavcopy(settings.raw_dir / "bhavcopy", "cm", load_start, load_end, symbols=relevant_symbols)
+    cache = BarCache(cash_bars, index_bars)
+    out: dict[date, DayFeatureInputs] = {}
+    for day in days:
+        target_members = members_on(cfg.membership_key, day, settings=settings)
+        market_members = members_on(cfg.market_membership_key, day, settings=settings)
+        target_symbols = sorted({m.symbol for m in target_members})
+        if cfg.index == "BANKNIFTY":
+            target_set = set(target_symbols)
+            market_symbols = sorted({m.symbol for m in market_members if m.symbol not in target_set})
+        else:
+            market_symbols = sorted({m.symbol for m in market_members})
+        inputs = build_day_inputs(
+            cache,
+            all_days,
+            day,
+            target_index=cfg.index,
+            target_index_symbol=cfg.index,
+            target_symbols=target_symbols,
+            market_index_symbol=cfg.market_index,
+            market_symbols=market_symbols,
+            market_weight_symbols=sorted({m.symbol for m in market_members}),
+            day_type="expiry",
+            fo=fo,
+            cash_eod=cash_eod,
+        )
+        if inputs is not None:
+            out[day] = inputs
+    return out
+
+
+def real_power_curve(
+    *,
+    index: str = "BANKNIFTY",
+    strategy: Strategy,
+    q_values: tuple[float, ...] = (0.01, 0.02, 0.05, 0.10, 0.20, 0.30),
+    n_low_days: int = 30,
+    settings: Settings | None = None,
+) -> list[dict[str, float | str | int]]:
+    """Inject real low-score expiry days and measure feature-level detection power.
+
+    The baseline threshold is the 95th percentile of the same raw directional feature on the selected
+    low-score days before injection. Selection is deterministic: ascending transparent scorecard score,
+    then date. This follows the pre-registered low-day injection design without using labels.
+    """
+
+    from expiry_sentinel.config import get_settings
+
+    settings = settings or get_settings()
+    score_column = "scorecard_A_score" if strategy == "A" else "scorecard_B_score"
+    scored_path = settings.results_dir / f"tier1_{index.lower()}_scored.parquet"
+    if not scored_path.exists():
+        raise FileNotFoundError(f"missing scored population {scored_path}")
+    scored = pl.read_parquet(scored_path)
+    if score_column not in scored.columns:
+        raise ValueError(f"missing {score_column} in {scored_path}")
+    selected = scored.filter(
+        pl.col(score_column).is_not_null(),
+        pl.col("day_type").eq("expiry"),
+    ).sort([score_column, "date"]).head(n_low_days)
+    days = selected.get_column("date").to_list()
+    inputs_by_day = load_real_day_inputs(index, days, settings=settings)
+    usable = [inputs_by_day[d] for d in days if d in inputs_by_day]
+    if len(usable) < 10:
+        raise RuntimeError(f"only {len(usable)} usable low-score real days for injection")
+    baseline = []
+    for inputs in usable:
+        value = injection_feature_value(inputs, strategy)
+        if value is not None and math.isfinite(value):
+            baseline.append(value)
+    if len(baseline) < 10:
+        raise RuntimeError("insufficient finite baseline injection feature values")
+    threshold = float(np.quantile(np.asarray(baseline), 0.95))
+    rows: list[dict[str, float | str | int]] = []
+    for q in q_values:
+        hits = 0
+        valid = 0
+        for inputs in usable:
+            injected = inject_day(inputs, InjectionSpec(strategy=strategy, q_fraction=q, direction=1))
+            value = injection_feature_value(injected, strategy)
+            if value is not None and math.isfinite(value):
+                valid += 1
+                hits += int(value > threshold)
+        rows.append(
+            {
+                "strategy": strategy,
+                "q_fraction": float(q),
+                "n": len(usable),
+                "valid": valid,
+                "clean_threshold_q95": threshold,
+                "power": hits / valid if valid else math.nan,
+                "data_source": "real_low_score_expiry_days",
             }
         )
     return rows

@@ -177,6 +177,7 @@ def constrained_weight_estimate(
     index_returns: np.ndarray,
     *,
     min_r2: float = 0.70,
+    initial_weights: np.ndarray | None = None,
 ) -> WeightEstimate:
     """Estimate non-negative weights summing to one by constrained least squares."""
 
@@ -199,6 +200,11 @@ def constrained_weight_estimate(
         return x.T @ (x @ w - y)
 
     w0 = np.full(n, 1.0 / n)
+    if initial_weights is not None:
+        candidate = np.asarray(initial_weights, dtype=float)
+        if candidate.shape == (n,) and np.isfinite(candidate).all() and candidate.sum() > 0:
+            w0 = np.clip(candidate, 0.0, 1.0)
+            w0 = w0 / float(w0.sum())
     result = minimize(
         objective,
         w0,

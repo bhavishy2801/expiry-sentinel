@@ -63,7 +63,7 @@ def _detector_table(payload: dict | None) -> str:
 
 def _injection_section(settings: Settings) -> str:
     rows: list[str] = []
-    for path in sorted(settings.results_dir.glob("injection_*.json")):
+    for path in sorted(settings.results_dir.glob("injection_?_power.json")):
         payload = _load_json(path)
         if not payload:
             continue
@@ -100,6 +100,32 @@ def _validity_table(payload: dict | None) -> str:
             headline_parts.append(f"residual median rank={_fmt(metric.get('median_rank_pct'))}")
         rows.append(f"| {name} | {available} | {'; '.join(headline_parts) or 'see JSON artifact'} |")
     return chr(10).join(rows) + chr(10)
+
+
+def _sensitivity_section(settings: Settings) -> str:
+    rows: list[str] = []
+    for path in sorted(settings.results_dir.glob("sensitivity_banknifty_*.json")):
+        payload = _load_json(path)
+        if not payload:
+            continue
+        for row in payload.get("rows", []):
+            if not isinstance(row, dict) or row.get("available") is False:
+                continue
+            intraday = row.get("intraday", {}) if isinstance(row.get("intraday"), dict) else {}
+            close = row.get("marking_close", {}) if isinstance(row.get("marking_close"), dict) else {}
+            label = row.get("variant") or f"window {row.get('baseline_window')} exclude={row.get('exclude_labeled_from_baseline')}"
+            rows.append(
+                f"| {path.name} | {label} | {_fmt(intraday.get('median_rank_pct'))} "
+                f"| {_fmt(intraday.get('permutation_p'), 4)} | {_fmt(close.get('median_rank_pct'))} "
+                f"| {_fmt(close.get('permutation_p'), 4)} |"
+            )
+    if not rows:
+        return "No sensitivity artifact is available yet. Run `sentinel sensitivity`." + chr(10)
+    header = (
+        "| artifact | variant | intraday median rank | intraday p | close median rank | close p |" + chr(10)
+        + "|---|---|---:|---:|---:|---:|" + chr(10)
+    )
+    return header + chr(10).join(rows) + chr(10)
 
 
 def _qa_section(settings: Settings) -> str:
@@ -161,6 +187,7 @@ def build_report(settings: Settings) -> Path:
     figure_links = build_report_figures(settings, tier1)
     figure_section = chr(10).join("- " + x for x in figure_links) if figure_links else "No result figures are available yet."
     validity_table = _validity_table(tier1)
+    sensitivity_summary = _sensitivity_section(settings)
     qa_summary = _qa_section(settings)
 
     content = f"""# Expiry Sentinel report
@@ -222,6 +249,10 @@ lower bound, and missing-label diagnostics. Machine-generated validity diagnosti
 
 {validity_table}
 
+Sensitivity summary:
+
+{sensitivity_summary}
+
 Data QA summary:
 
 {qa_summary}
@@ -237,7 +268,8 @@ Data QA summary:
 ## 10. Regime study
 
 Regime distribution comparisons are computed by `expiry_sentinel.evaluate.validity` when a full scored
-sample exists. No hand-entered regime result is included here.
+sample exists. In this run the post-order minute-data ingestion was incomplete, so the 3 July 2025
+regime comparison is unavailable rather than evidence either way.
 
 ## 11. What this does not show
 

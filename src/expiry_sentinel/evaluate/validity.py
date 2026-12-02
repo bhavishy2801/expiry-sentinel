@@ -59,16 +59,21 @@ def confound_residual_evaluation(
     work = df.select(["date", score_column, *needed]).drop_nulls()
     if work.height < max(12, len(needed) + 4):
         return {"available": False, "reason": "insufficient complete rows"}
-    y = work.get_column(score_column).to_numpy().astype(float)
-    x = work.select(needed).to_numpy().astype(float)
-    x = sm.add_constant(x, has_constant="add")
+    y_all = work.get_column(score_column).to_numpy().astype(float)
+    x_all = work.select(needed).to_numpy().astype(float)
+    finite = np.isfinite(y_all) & np.isfinite(x_all).all(axis=1)
+    if int(finite.sum()) < max(12, len(needed) + 4):
+        return {"available": False, "reason": "insufficient finite complete rows"}
+    dates = [day for day, keep in zip(work.get_column("date").to_list(), finite, strict=False) if keep]
+    y = y_all[finite]
+    x = sm.add_constant(x_all[finite], has_constant="add")
     try:
         fit = sm.OLS(y, x).fit(cov_type="HC3")
     except Exception as exc:
         return {"available": False, "reason": f"OLS failed: {exc}"}
     residual = np.asarray(fit.resid)
     result = label_metrics(
-        work.get_column("date").to_list(),
+        dates,
         residual.astype(float).tolist(),
         label_dates,
         n_permutations=n_permutations,

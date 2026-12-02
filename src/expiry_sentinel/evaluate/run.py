@@ -155,8 +155,16 @@ def build_validity_appendix(
     index: str,
     *,
     n_permutations: int,
+    placebo_features: pl.DataFrame | None = None,
 ) -> dict[str, object]:
-    """Build machine-generated placebo, confound and regime diagnostics."""
+    """Build machine-generated placebo, confound and regime diagnostics.
+
+    Non-expiry placebos use the primary evaluation window even when the stored feature table extends
+    into a later regime-study period. Regime comparisons intentionally use the full stored sample.
+    """
+
+    placebo_frame = placebo_features if placebo_features is not None else all_features
+    placebo_scored = placebo_frame.join(scorecard_scores(placebo_frame), on=["date", "index"], how="left")
 
     index_labels = labels.filter(pl.col("index").eq(index.upper()))
     intraday = index_labels.filter(pl.col("strategy").eq("intraday")).get_column("date").to_list()
@@ -170,7 +178,7 @@ def build_validity_appendix(
         if column in scored_expiry.columns:
             rows = scored_expiry.filter(pl.col("date").is_in(label_dates)).select(column).drop_nulls()
             label_scores = [float(x) for x in rows.get_column(column).to_list()]
-        validity[f"{strategy}_nonexpiry_placebo"] = _nonexpiry_placebo_summary(all_features, column, label_scores)
+        validity[f"{strategy}_nonexpiry_placebo"] = _nonexpiry_placebo_summary(placebo_scored, column, label_scores)
         validity[f"{strategy}_confound_residual"] = confound_residual_evaluation(
             scored_expiry,
             column,
@@ -319,6 +327,10 @@ def evaluate_index(
             labels,
             index.upper(),
             n_permutations=n_permutations,
+            placebo_features=all_features.filter(
+                pl.col("date").ge(start),
+                pl.col("date").le(end),
+            ),
         ),
     }
     settings.results_dir.mkdir(parents=True, exist_ok=True)

@@ -9,6 +9,7 @@ audited interval file can replace the downloaded cache without changing downstre
 from __future__ import annotations
 
 import csv
+import functools
 import urllib.request
 from dataclasses import dataclass
 from datetime import date
@@ -43,10 +44,16 @@ def _download_text(url: str, timeout: float = 30.0) -> str:
         return response.read().decode("utf-8")
 
 
-def _parse_date(value: str | None) -> date | None:
+def _parse_date(value: object) -> date | None:
     if value is None or value == "":
         return None
-    return date.fromisoformat(value[:10])
+    return date.fromisoformat(str(value)[:10])
+
+
+@functools.lru_cache(maxsize=8)
+def _read_csv_rows(path: str) -> tuple[dict[str, str], ...]:
+    with Path(path).open("r", encoding="utf-8", newline="") as fh:
+        return tuple(dict(row) for row in csv.DictReader(fh))
 
 
 def reference_cache_dir(settings: Settings) -> Path:
@@ -74,8 +81,7 @@ def load_intervals(settings: Settings | None, key: str) -> list[dict[str, object
     paths = ensure_reference_files(settings)
     if key not in REFERENCE_FILES or key == "SYMBOL_MAP":
         raise ValueError(f"unsupported membership key {key!r}")
-    with paths[key].open("r", encoding="utf-8", newline="") as fh:
-        rows = list(csv.DictReader(fh))
+    rows: list[dict[str, object]] = [dict(row) for row in _read_csv_rows(str(paths[key]))]
     for row in rows:
         row["start_date"] = _parse_date(row.get("start"))
         row["end_date"] = _parse_date(row.get("end"))
@@ -84,8 +90,7 @@ def load_intervals(settings: Settings | None, key: str) -> list[dict[str, object
 
 def load_symbol_map(settings: Settings | None) -> list[dict[str, object]]:
     paths = ensure_reference_files(settings)
-    with paths["SYMBOL_MAP"].open("r", encoding="utf-8", newline="") as fh:
-        rows = list(csv.DictReader(fh))
+    rows: list[dict[str, object]] = [dict(row) for row in _read_csv_rows(str(paths["SYMBOL_MAP"]))]
     for row in rows:
         row["first_traded_date"] = _parse_date(row.get("first_traded"))
         row["last_traded_date"] = _parse_date(row.get("last_traded"))
@@ -143,7 +148,22 @@ def members_on(
 
     settings = settings or get_settings()
     intervals = load_intervals(settings, key)
-    symbol_rows = load_symbol_map(settings)
+    all_symbol_rows = load_symbol_map(settings)
+    needed: set[str] = set()
+    for row in intervals:
+        start = row.get("start_date")
+        end = row.get("end_date")
+        if isinstance(start, date) and start > on:
+            continue
+        if isinstance(end, date) and end <= on:
+            continue
+        needed.add(str(row.get("symbol_at_entry") or row.get("current_symbol") or ""))
+        needed.add(str(row.get("current_symbol") or ""))
+    symbol_rows = [
+        row
+        for row in all_symbol_rows
+        if str(row.get("symbol") or "") in needed or str(row.get("current_or_last_symbol") or "") in needed
+    ]
     out: list[Member] = []
     for row in intervals:
         start = row.get("start_date")
@@ -187,7 +207,20 @@ def union_members(
 
     settings = settings or get_settings()
     intervals = load_intervals(settings, key)
-    symbol_rows = load_symbol_map(settings)
+    all_symbol_rows = load_symbol_map(settings)
+    needed: set[str] = set()
+    for row in intervals:
+        row_start = row.get("start_date")
+        row_end_value = row.get("end_date")
+        row_end = row_end_value if isinstance(row_end_value, date) else None
+        if isinstance(row_start, date) and _overlaps(row_start, row_end, start, end):
+            needed.add(str(row.get("symbol_at_entry") or row.get("current_symbol") or ""))
+            needed.add(str(row.get("current_symbol") or ""))
+    symbol_rows = [
+        row
+        for row in all_symbol_rows
+        if str(row.get("symbol") or "") in needed or str(row.get("current_or_last_symbol") or "") in needed
+    ]
     seen: dict[str, Member] = {}
     for row in intervals:
         row_start = row.get("start_date")

@@ -170,17 +170,30 @@ def sensitivity(
     index: str = typer.Option("BANKNIFTY", "--index"),
     windows: str = typer.Option("10,20,40", "--windows"),
     n_permutations: int = typer.Option(2_000, "--n-permutations"),
+    changepoint: bool = typer.Option(True, "--changepoint/--no-changepoint"),
 ) -> None:
-    """Run the pre-registered baseline sensitivity grid."""
+    """Run the pre-registered baseline and changepoint sensitivity grids."""
 
-    from expiry_sentinel.evaluate.sensitivity import baseline_window_sensitivity
+    from expiry_sentinel.evaluate.sensitivity import (
+        baseline_window_sensitivity,
+        changepoint_window_sensitivity,
+    )
 
     parsed = tuple(int(x.strip()) for x in windows.split(",") if x.strip())
     payload = baseline_window_sensitivity(
         index.upper(), settings=get_settings(), windows=parsed, n_permutations=n_permutations
     )
-    sensitivity_rows = payload.get("rows", [])
-    _echo_json({"rows": len(sensitivity_rows) if isinstance(sensitivity_rows, list) else 0, "artifact": f"results/sensitivity_{index.lower()}_baselines.json"})
+    artifacts = [f"results/sensitivity_{index.lower()}_baselines.json"]
+    baseline_rows = payload.get("rows", [])
+    row_count = len(baseline_rows) if isinstance(baseline_rows, list) else 0
+    if changepoint:
+        cp_payload = changepoint_window_sensitivity(
+            index.upper(), settings=get_settings(), n_permutations=n_permutations
+        )
+        artifacts.append(f"results/sensitivity_{index.lower()}_changepoint.json")
+        cp_rows = cp_payload.get("rows", [])
+        row_count += len(cp_rows) if isinstance(cp_rows, list) else 0
+    _echo_json({"rows": row_count, "artifacts": artifacts})
 
 
 @app.command()

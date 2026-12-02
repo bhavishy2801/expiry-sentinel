@@ -15,7 +15,7 @@ def descending_rank_pct(values: np.ndarray) -> np.ndarray:
     valid = np.isfinite(x)
     if valid.any():
         ranks = rankdata(-x[valid], method="average")
-        out[valid] = (len(ranks) - ranks + 1.0) / len(ranks)
+        out[valid] = (len(ranks) - ranks + 0.5) / len(ranks)
     return out
 
 

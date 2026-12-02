@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 from collections.abc import Iterable
+from datetime import time
 
 import numpy as np
 
@@ -22,7 +23,12 @@ TIER1_A_FEATURES = ["A1", "A2", "A3", "A4", "A5", "A8"]
 TIER2_A_FEATURES = ["A6", "A7"]
 
 
-def compute_strategy_a_raw(inputs: DayFeatureInputs) -> dict[str, object]:
+def compute_strategy_a_raw(
+    inputs: DayFeatureInputs,
+    *,
+    changepoint_search_start: time = time(10, 30),
+    changepoint_search_end: time = time(13, 30),
+) -> dict[str, object]:
     """Compute unnormalized Strategy A quantities for one day."""
 
     index_ret, market_ret, residual = residual_returns(
@@ -32,7 +38,12 @@ def compute_strategy_a_raw(inputs: DayFeatureInputs) -> dict[str, object]:
         inputs.beta,
     )
     sigma = residual_volatility(residual)
-    cp = find_changepoint(residual, inputs.times)
+    cp = find_changepoint(
+        residual,
+        inputs.times,
+        search_start=changepoint_search_start,
+        search_end=changepoint_search_end,
+    )
     turnover_w = weighted_turnover(
         inputs.constituent_close,
         inputs.constituent_volume,
@@ -111,20 +122,56 @@ def finalize_a3(
     weights: Iterable[float],
     *,
     min_periods: int = 8,
+    current_symbols: Iterable[str] | None = None,
+    baseline_symbols: list[Iterable[str]] | None = None,
 ) -> float | None:
-    """Top-three share of positive excess pre-turnover, using baseline medians."""
+    """Top-three share of positive excess pre-turnover, using baseline medians.
+
+    When point-in-time membership changes the number of constituents, raw turnover vectors are aligned by
+    symbol before taking medians. Symbols absent on a trailing day are ignored in that symbol's baseline.
+    """
 
     current = np.asarray(list(current_pre_turnover), dtype=float)
     w = np.asarray(list(weights), dtype=float)
     if current.size == 0 or current.shape[0] != w.shape[0] or len(baseline_pre_turnovers) < min_periods:
         return None
-    baseline = np.asarray([list(row) for row in baseline_pre_turnovers], dtype=float)
+    baseline_rows = [np.asarray(list(row), dtype=float) for row in baseline_pre_turnovers]
+    if current_symbols is not None and baseline_symbols is not None:
+        cur_symbols = list(current_symbols)
+        base_symbols = [list(x) for x in baseline_symbols]
+        union = sorted(set(cur_symbols) | {symbol for row in base_symbols for symbol in row})
+        positions = {symbol: i for i, symbol in enumerate(union)}
+
+        def aligned(values: np.ndarray, symbols: list[str]) -> np.ndarray:
+            out = np.full(len(union), np.nan, dtype=float)
+            for value, symbol in zip(values, symbols, strict=False):
+                out[positions[symbol]] = value
+            return out
+
+        if len(cur_symbols) != current.size or len(w) != current.size:
+            return None
+        if any(len(symbols) != row.size for symbols, row in zip(base_symbols, baseline_rows, strict=False)):
+            return None
+        current = aligned(current, cur_symbols)
+        w = aligned(w, cur_symbols)
+        baseline = np.asarray([aligned(row, symbols) for row, symbols in zip(baseline_rows, base_symbols, strict=False)])
+    else:
+        if any(row.size != current.size for row in baseline_rows):
+            return None
+        baseline = np.asarray(baseline_rows, dtype=float)
     if baseline.ndim != 2 or baseline.shape[1] != current.size:
         return None
-    medians = np.median(baseline, axis=0)
-    excess = np.maximum(current - medians, 0.0)
+    with np.errstate(invalid="ignore"):
+        medians = np.nanmedian(baseline, axis=0)
+    valid = np.isfinite(current) & np.isfinite(w) & np.isfinite(medians)
+    if not valid.any():
+        return None
+    excess = np.zeros_like(current, dtype=float)
+    excess[valid] = np.maximum(current[valid] - medians[valid], 0.0)
     total = float(excess.sum())
     if total <= 0.0:
         return 0.0
-    top3 = np.argsort(-w)[: min(3, w.size)]
-    return float(excess[top3].sum() / total)
+    finite_w = np.where(np.isfinite(w), w, -np.inf)
+    top3 = np.argsort(-finite_w)[: min(3, int(valid.sum()))]
+    top3 = np.asarray([i for i in top3 if valid[i]], dtype=int)
+    return float(excess[top3].sum() / total) if top3.size else None

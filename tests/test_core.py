@@ -117,9 +117,17 @@ def test_label_metrics_rank_high_scores():
     dates = [date(2024, 1, 1) + timedelta(days=i) for i in range(10)]
     scores = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
     result = label_metrics(dates, scores, [dates[-1], dates[-2]], n_permutations=100, n_bootstrap=100)
-    assert result.mean_rank_pct == pytest.approx(0.95)
+    assert result.mean_rank_pct == pytest.approx(0.9)
     assert result.recall_at['10'] == pytest.approx(1.0)
     assert result.n_labels == 2
+
+
+def test_rank_percentile_chance_mean():
+    from expiry_sentinel.detect.common import descending_rank_pct
+
+    pct = descending_rank_pct(np.arange(101, dtype=float))
+    assert float(np.nanmean(pct)) == pytest.approx(0.5)
+    assert pct[-1] == pytest.approx(100.5 / 101.0)
 
 
 def test_scorecard_counts_frozen_threshold_hits():
