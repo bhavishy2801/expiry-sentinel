@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import date
 
 import polars as pl
@@ -66,14 +67,13 @@ def ingest_index_universe(
     master_keys = _master_instrument_keys(master)
     stats["instrument_master_source"] = master_source
 
-    for symbol, member in sorted(by_symbol.items()):
-        key = master_keys.get(symbol) or master_keys.get(member.current_symbol) or member.instrument_key
+    def one_cash(item: tuple[str, object]) -> tuple[str, object]:
+        symbol, member = item
+        key = master_keys.get(symbol) or master_keys.get(member.current_symbol) or member.instrument_key  # type: ignore[attr-defined]
         if not key:
-            emit(f"skipping {symbol}: no instrument key resolved")
-            continue
-        emit(f"ingesting minute bars {symbol}")
+            return symbol, "error: no instrument key resolved"
         try:
-            rows = ingest_minute_candles(
+            return symbol, ingest_minute_candles(
                 symbol=symbol,
                 instrument_key=key,
                 start=start,
@@ -81,11 +81,18 @@ def ingest_index_universe(
                 dataset="cash",
                 settings=settings,
                 refresh=refresh,
+                client=client,
             )
-            stats["cash"][symbol] = rows  # type: ignore[index]
         except Exception as exc:
-            emit(f"error ingesting {symbol}: {exc}")
-            stats["cash"][symbol] = f"error: {exc}"  # type: ignore[index]
+            return symbol, f"error: {exc}"
+
+    cash_items = sorted(by_symbol.items())
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        futures = {pool.submit(one_cash, item): item[0] for item in cash_items}
+        for future in as_completed(futures):
+            symbol, result = future.result()
+            stats["cash"][symbol] = result  # type: ignore[index]
+            emit(f"finished minute bars {symbol}: {result if isinstance(result, int) else str(result)[:180]}")
 
     index_keys = {cfg.index: cfg.upstox_key, cfg.market_index: AUX_INDEX_KEYS[cfg.market_index]}
     if "INDIAVIX" in AUX_INDEX_KEYS:
@@ -101,6 +108,7 @@ def ingest_index_universe(
                 dataset="index",
                 settings=settings,
                 refresh=refresh,
+                client=client,
             )
         except Exception as exc:
             emit(f"error ingesting index {symbol}: {exc}")

@@ -6,12 +6,15 @@ import hashlib
 import json
 import os
 import tempfile
+import threading
 import time
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 import polars as pl
+
+_MANIFEST_LOCK = threading.Lock()
 
 
 def _replace_with_retry(tmp_name: str, path: Path, *, attempts: int = 8) -> None:
@@ -89,18 +92,20 @@ def record_manifest(
 ) -> None:
     """Append or replace a manifest entry for a generated artifact."""
 
-    manifest = load_manifest(manifest_path)
-    artifacts = manifest.setdefault("artifacts", [])
+    digest = sha256_file(path) if path.exists() and path.is_file() else None
     rel = str(path.relative_to(manifest_path.parent)) if path.is_relative_to(manifest_path.parent) else str(path)
-    artifacts[:] = [a for a in artifacts if a.get("path") != rel]
-    artifacts.append(
-        {
-            "path": rel,
-            "source_url": source_url,
-            "fetched_or_built_at": datetime.now(UTC).isoformat(),
-            "row_count": row_count,
-            "artifact_type": artifact_type,
-            "sha256": sha256_file(path) if path.exists() and path.is_file() else None,
-        }
-    )
-    atomic_write_json(manifest_path, manifest)
+    with _MANIFEST_LOCK:
+        manifest = load_manifest(manifest_path)
+        artifacts = manifest.setdefault("artifacts", [])
+        artifacts[:] = [a for a in artifacts if a.get("path") != rel]
+        artifacts.append(
+            {
+                "path": rel,
+                "source_url": source_url,
+                "fetched_or_built_at": datetime.now(UTC).isoformat(),
+                "row_count": row_count,
+                "artifact_type": artifact_type,
+                "sha256": digest,
+            }
+        )
+        atomic_write_json(manifest_path, manifest)

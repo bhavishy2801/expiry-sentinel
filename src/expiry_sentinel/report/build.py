@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from expiry_sentinel.config import Settings
+from expiry_sentinel.report.figures import build_report_figures
 from expiry_sentinel.storage import sha256_file
 
 BANNER = (
@@ -123,7 +124,7 @@ def build_report(settings: Settings) -> Path:
     """Render `docs/REPORT.md`; returns its path."""
 
     tier1 = _load_json(settings.results_dir / "tier1_banknifty.json")
-    holdout = _load_json(settings.results_dir / "tier1_nifty.json")
+    holdout = _load_json(settings.results_dir / "holdout_nifty_may2025.json")
     prereg_hash = sha256_file(settings.preregistration_path)
     generated = datetime.now(UTC).isoformat()
     metadata = tier1.get("metadata", {}) if tier1 else {}
@@ -144,13 +145,21 @@ def build_report(settings: Settings) -> Path:
             )
 
     if holdout:
-        holdout_section = _detector_table(holdout)
+        metric = holdout.get("scorecard_marking_close", {}) if isinstance(holdout.get("scorecard_marking_close"), dict) else {}
+        holdout_section = (
+            f"Fixed scorecard only (no NIFTY/2025 fitting): labels found `{metric.get('n_labels', '—')}`, "
+            f"mean rank percentile `{_fmt(metric.get('mean_rank_pct'))}`, median `{_fmt(metric.get('median_rank_pct'))}`, "
+            f"permutation p `{_fmt(metric.get('permutation_p'), 4)}`. Rows and caveats are in "
+            "`results/holdout_nifty_may2025.json`." + chr(10)
+        )
     else:
         holdout_section = (
             "The out-of-index, out-of-time NIFTY holdout has not been scored yet. It must be scored once only "
             "after the primary BANKNIFTY evaluation." + chr(10)
         )
 
+    figure_links = build_report_figures(settings, tier1)
+    figure_section = chr(10).join("- " + x for x in figure_links) if figure_links else "No result figures are available yet."
     validity_table = _validity_table(tier1)
     qa_summary = _qa_section(settings)
 
@@ -199,6 +208,10 @@ a small positive-unlabeled logistic model, and trivial baselines. No detector id
 Population recorded in the artifact: `{json.dumps(population, sort_keys=True)}`
 
 {_detector_table(tier1)}
+
+Generated figure links:
+
+{figure_section}
 
 Stop-condition assessment: {stop_note}
 

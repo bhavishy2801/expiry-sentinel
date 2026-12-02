@@ -51,6 +51,13 @@ class BarCache:
         if key not in self._matrix_cache:
             df = self.cash_bars if dataset == "cash" else self.index_bars
             self._matrix_cache[key] = matrix_from_bars(df, day, list(ordered))
+        # Feature construction is strictly chronological and needs only a trailing estimation window
+        # plus the declared next trading day. Evicting older aligned matrices bounds memory use without
+        # changing any value; entries are deterministic functions of the immutable input data.
+        cutoff = day - timedelta(days=50)
+        for old_key in list(self._matrix_cache):
+            if old_key[1] < cutoff:
+                del self._matrix_cache[old_key]
         return self._matrix_cache[key]
 
     def index_matrix(self, day: date, index_symbol: str) -> BarMatrix:
@@ -549,6 +556,8 @@ def compute_feature_table(
             row["india_vix_change"] = None
         rows.append(row)
         qa_rows.append({"date": day, "index": cfg.index, **qa_bars(cache.matrix("cash", day, target_symbols))})
+        if len(rows) % 50 == 0:
+            print(f"feature progress {cfg.index}: {len(rows)}/{len(days)} through {day}", flush=True)
 
     if not rows:
         return pl.DataFrame()

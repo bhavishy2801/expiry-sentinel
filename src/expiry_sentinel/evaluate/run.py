@@ -326,3 +326,57 @@ def evaluate_index(
     atomic_write_json(settings.results_dir / name, payload)
     scored.write_parquet(settings.results_dir / f"tier{tier}_{index.lower()}_scored.parquet")
     return payload
+
+
+def run_nifty_may2025_holdout(settings: Settings | None = None) -> dict[str, object]:
+    """Score the three NIFTY May 2025 labels once with the fixed transparent scorecard.
+
+    The primary BANKNIFTY artifact must already exist. Only the rule scorecard is transferred because it
+    has no fitted parameters or thresholds estimated from data; anomaly/PU models are not refit on the
+    out-of-time NIFTY population in this Tier-1 implementation.
+    """
+
+    settings = settings or get_settings()
+    primary = settings.results_dir / "tier1_banknifty.json"
+    if not primary.exists():
+        raise RuntimeError("run the primary frozen BANKNIFTY evaluation before the holdout")
+    prereg_hash = check_or_create_freeze(settings, freeze_check=True)
+    labels = load_labels(settings).filter(
+        pl.col("index").eq("NIFTY"),
+        pl.col("strategy").eq("marking_close"),
+        pl.col("date").ge(date(2025, 5, 1)),
+        pl.col("date").le(date(2025, 5, 31)),
+    )
+    label_dates = labels.get_column("date").to_list()
+    features = load_feature_table(settings, "NIFTY").filter(
+        pl.col("date").ge(date(2025, 5, 1)),
+        pl.col("date").le(date(2025, 5, 31)),
+        pl.col("day_type").eq("expiry"),
+    ).sort("date")
+    if features.height == 0:
+        raise RuntimeError("no NIFTY May 2025 expiry feature rows")
+    scored = features.join(scorecard_scores(features, tier=1), on=["date", "index"], how="left")
+    result = label_metrics(
+        scored.get_column("date").to_list(),
+        scored.get_column("scorecard_B_score").to_list(),
+        label_dates,
+        n_permutations=10_000,
+        n_bootstrap=10_000,
+    )
+    rows = []
+    for row in scored.select("date", "scorecard_B_score", "scorecard_B_reason").iter_rows(named=True):
+        rows.append({k: (v.isoformat() if isinstance(v, date) else v) for k, v in row.items()})
+    payload: dict[str, object] = {
+        "metadata": {
+            "generated_at": datetime.now(UTC).isoformat(),
+            "preregistration_sha256": prereg_hash,
+            "scored_once_after_primary": True,
+            "detector_scope": "fixed transparent scorecard only; no model is fitted or thresholded on NIFTY/2025 data",
+            "labels_are_allegations_not_findings": True,
+        },
+        "population": {"nifty_expiry_days_may2025": scored.height, "labels": len(label_dates)},
+        "scorecard_marking_close": rank_evaluation_to_dict(result),
+        "rows": rows,
+    }
+    atomic_write_json(settings.results_dir / "holdout_nifty_may2025.json", payload)
+    return payload

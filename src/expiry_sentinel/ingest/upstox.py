@@ -40,6 +40,17 @@ def _retryable_http_error(exc: BaseException) -> bool:
 
 
 
+def _one_month_chunk_end(start: date) -> date:
+    """Largest inclusive end strictly within the API's calendar-style one-month limit."""
+
+    year = start.year + (1 if start.month == 12 else 0)
+    month = 1 if start.month == 12 else start.month + 1
+    next_month_start = date(year + 1, 1, 1) if month == 12 else date(year, month + 1, 1)
+    last_day = (next_month_start - timedelta(days=1)).day
+    anniversary = date(year, month, min(start.day, last_day))
+    return anniversary - timedelta(days=1)
+
+
 class RateLimiter:
     """Simple serialized minimum-interval limiter; intentionally conservative."""
 
@@ -139,7 +150,7 @@ class UpstoxClient:
         sources: list[str] = []
         chunk_start = from_date
         while chunk_start <= to_date:
-            chunk_end = min(to_date, chunk_start + timedelta(days=30))
+            chunk_end = min(to_date, _one_month_chunk_end(chunk_start))
             url = self.historical_candle_url(instrument_key, chunk_start, chunk_end)
             payload, source = self.get_json(url, refresh=refresh)
             sources.append(source)
@@ -289,11 +300,12 @@ def ingest_minute_candles(
     dataset: str,
     settings: Settings | None = None,
     refresh: bool = False,
+    client: UpstoxClient | None = None,
 ) -> int:
     """Fetch and store one-minute candles for one symbol/index; return row count."""
 
     settings = settings or get_settings()
-    client = UpstoxClient(settings)
+    client = client or UpstoxClient(settings)
     df, sources = client.minute_candles(instrument_key, start, end, refresh=refresh)
     paths = write_minute_partitions(
         df,

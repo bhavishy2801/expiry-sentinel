@@ -9,7 +9,7 @@ import polars as pl
 import typer
 
 from expiry_sentinel.config import get_settings
-from expiry_sentinel.evaluate.run import evaluate_index
+from expiry_sentinel.evaluate.run import evaluate_index, run_nifty_may2025_holdout
 from expiry_sentinel.features.pipeline import compute_feature_table, write_feature_table
 from expiry_sentinel.ingest.orchestrate import ingest_index_universe
 from expiry_sentinel.report.build import build_report
@@ -193,6 +193,15 @@ def qa(
 
     path = write_qa_report(get_settings(), index=index.upper())
     typer.echo(str(path))
+
+
+@app.command()
+def holdout() -> None:
+    """Score the frozen NIFTY May 2025 out-of-index/out-of-time holdout once."""
+
+    payload = run_nifty_may2025_holdout(get_settings())
+    typer.echo(str(get_settings().results_dir / "holdout_nifty_may2025.json"))
+    _echo_json(payload.get("scorecard_marking_close"))
 
 
 @app.command()
