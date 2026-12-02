@@ -58,3 +58,6 @@ dataframeHeaderTextColor = "#F8FAFC"
 
 [server]
 runOnSave = true
+
+[client]
+toolbarMode = "minimal"

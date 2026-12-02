@@ -41,6 +41,15 @@ sentinel report
 
 `make` targets are conveniences; the Typer CLI is the canonical interface.
 
+To launch the dashboard:
+
+```bash
+streamlit run app/streamlit_app.py --server.port 8501
+```
+
+Then open http://127.0.0.1:8501/. Do not run the app with plain `python app/streamlit_app.py`; that
+executes the script without starting Streamlit's web server.
+
 ## Repository guide
 
 - `docs/PREREGISTRATION.md` — frozen feature, threshold and evaluation protocol.

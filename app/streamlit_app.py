@@ -220,6 +220,11 @@ def inject_css() -> None:
             border-radius: 999px;
             background: rgba(15,23,42,.62);
             margin-bottom: 1rem;
+            position: sticky;
+            top: .45rem;
+            z-index: 40;
+            backdrop-filter: blur(18px);
+            box-shadow: 0 14px 34px rgba(0,0,0,.24);
         }}
         .stTabs [data-baseweb="tab"] {{
             height: 42px;
@@ -658,6 +663,7 @@ def expiry_tab() -> None:
         x="date",
         y=score_col,
         color="label_status",
+        symbol="label_status",
         size=rank_col if rank_col in scored.columns else None,
         color_discrete_map={"intraday": COLORS["cyan"], "marking_close": COLORS["violet"], "unlabeled": "rgba(148,163,184,.52)"},
         hover_data=["date", score_col, rank_col, "control_expiry_type", "index_day_return"],
