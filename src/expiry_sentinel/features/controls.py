@@ -53,7 +53,7 @@ def add_control_columns(
                 "control_days_since_expiry_rule_change": days_since_expiry_rule_change(day, index),
             }
         )
-    controls = pl.DataFrame(rows)
+    controls = pl.DataFrame(rows, infer_schema_length=len(rows))
     return df.join(controls, on="date", how="left")
 
 

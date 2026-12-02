@@ -213,7 +213,7 @@ class UpstoxClient:
 def empty_candle_frame() -> pl.DataFrame:
     return pl.DataFrame(
         schema={
-            "timestamp": pl.Datetime(time_zone="Asia/Kolkata"),
+            "timestamp": pl.Datetime(time_zone="UTC"),
             "open": pl.Float64,
             "high": pl.Float64,
             "low": pl.Float64,

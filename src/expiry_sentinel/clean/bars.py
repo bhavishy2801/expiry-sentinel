@@ -89,7 +89,9 @@ def matrix_from_bars(
     present = np.zeros((N_SESSION_MINUTES, n), dtype=bool)
     duplicates = 0
     symbol_pos = {symbol: i for i, symbol in enumerate(symbols)}
-    day_df = normalize_timestamps(df).filter(
+    dtype = df.schema.get("timestamp")
+    working = df if isinstance(dtype, pl.Datetime) and dtype.time_zone == "Asia/Kolkata" else normalize_timestamps(df)
+    day_df = working.filter(
         pl.col("timestamp").dt.date().eq(day),
         pl.col("symbol").cast(pl.String).is_in(symbols),
     )

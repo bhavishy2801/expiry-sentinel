@@ -6,8 +6,24 @@ import numpy as np
 import polars as pl
 
 from expiry_sentinel.detect.common import descending_rank_pct
+from expiry_sentinel.features.blocks import robust_z
 
 RANDOM_SEED = 20260703
+
+
+def trailing_robust_z(values: np.ndarray, *, window: int = 20, min_periods: int = 8) -> np.ndarray:
+    """Point-in-time trailing median/MAD z-scores without using the current or future row."""
+
+    out = np.full(values.shape, np.nan, dtype=float)
+    history: list[float] = []
+    for i, value in enumerate(values):
+        z = robust_z(float(value), history, min_periods=min_periods) if np.isfinite(value) else None
+        out[i] = z if z is not None else np.nan
+        if np.isfinite(value):
+            history.append(float(value))
+            if len(history) > window:
+                del history[:-window]
+    return out
 
 
 def trivial_baseline_scores(df: pl.DataFrame) -> pl.DataFrame:
@@ -26,7 +42,7 @@ def trivial_baseline_scores(df: pl.DataFrame) -> pl.DataFrame:
         "baseline_abs_return": np.abs(df.get_column("index_day_return").to_numpy()).astype(float)
         if "index_day_return" in df.columns
         else np.full(n, np.nan),
-        "baseline_turnover": df.get_column("total_constituent_turnover").to_numpy().astype(float)
+        "baseline_turnover": trailing_robust_z(df.get_column("total_constituent_turnover").to_numpy().astype(float))
         if "total_constituent_turnover" in df.columns
         else np.full(n, np.nan),
         "baseline_range": df.get_column("index_intraday_range").to_numpy().astype(float)

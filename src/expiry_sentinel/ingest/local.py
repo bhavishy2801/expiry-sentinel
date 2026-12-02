@@ -50,7 +50,11 @@ def load_minute_bars(
     if end is not None:
         lf = lf.filter(pl.col("timestamp").dt.date().le(end))
     try:
-        return lf.collect()
+        out = lf.collect()
+        dtype = out.schema.get("timestamp")
+        if out.height and isinstance(dtype, pl.Datetime) and dtype.time_zone != "Asia/Kolkata":
+            out = out.with_columns(pl.col("timestamp").dt.convert_time_zone("Asia/Kolkata"))
+        return out
     except Exception:
         return pl.DataFrame()
 

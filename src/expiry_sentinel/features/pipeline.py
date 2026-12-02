@@ -102,12 +102,16 @@ def estimate_weights_for_day(
         return np.full(max(1, len(symbols)), 1.0 / max(1, len(symbols))), True, 0.0
     x_chunks: list[np.ndarray] = []
     y_chunks: list[np.ndarray] = []
+    finite_counts = np.zeros(len(symbols), dtype=float)
+    total_rows = 0
     for hist in trailing:
         try:
             cm = cache.matrix("cash", hist, symbols)
             im = cache.index_matrix(hist, index_symbol)
         except Exception:
             continue
+        finite_counts += np.isfinite(cm.close).sum(axis=0)
+        total_rows += cm.close.shape[0]
         x = close_returns(cm.close)
         y = close_returns(im.close[:, 0])
         # The frozen protocol estimates weights from trailing one-minute returns.
@@ -117,8 +121,17 @@ def estimate_weights_for_day(
         return np.full(len(symbols), 1.0 / len(symbols)), True, 0.0
     x_all = np.concatenate(x_chunks, axis=0)
     y_all = np.concatenate(y_chunks, axis=0)
-    estimate = constrained_weight_estimate(x_all, y_all)
-    return estimate.weights, estimate.fallback, estimate.r2
+    availability = finite_counts / max(total_rows, 1)
+    keep = availability >= 0.20
+    if not np.any(keep):
+        return np.full(len(symbols), 1.0 / len(symbols)), True, 0.0
+    estimate = constrained_weight_estimate(x_all[:, keep], y_all)
+    weights = np.zeros(len(symbols), dtype=float)
+    weights[keep] = estimate.weights
+    total = float(weights.sum())
+    weights = weights / total if total > 0 else np.full(len(symbols), 1.0 / len(symbols))
+    fallback = estimate.fallback or int(keep.sum()) < max(2, int(np.ceil(0.7 * len(symbols))))
+    return weights, bool(fallback), estimate.r2
 
 
 def estimate_beta_for_day(
@@ -412,7 +425,7 @@ def monthly_expiry_days(fo: pl.DataFrame, index_symbol: str) -> set[date]:
 
     if fo.height == 0 or "expiry_date" not in fo.columns:
         return set()
-    frame = fo.filter(pl.col("index_symbol").eq(index_symbol)).select("expiry_date").drop_nulls().unique()
+    frame = fo.filter(pl.col("symbol").str.to_uppercase().eq(index_symbol.upper())).select("expiry_date").drop_nulls().unique()
     if frame.height == 0:
         return set()
     frame = frame.with_columns(
@@ -569,7 +582,7 @@ def compute_feature_table(
         min_periods=min_baseline_periods,
         exclude_dates=exclude_baseline_dates,
     )
-    df = pl.DataFrame(rows)
+    df = pl.DataFrame(rows, infer_schema_length=len(rows))
     if qa_rows:
         qa = pl.DataFrame(qa_rows)
         df = df.join(qa, on=["date", "index"], how="left")
