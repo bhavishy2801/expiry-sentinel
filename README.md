@@ -15,6 +15,10 @@ The primary question is deliberately narrow: if the activity alleged in the orde
 leave a measurable footprint in public one-minute and end-of-day data? A negative answer is a valid
 result.
 
+Tier-1 coverage is intentionally honest: active cash/index candles are public, but delisted cash
+constituents can be unavailable and expired F&O minute candles require paid Tier-2 access. If Tier-2
+access is absent, results are Tier-1-only and say so.
+
 ## Quick start
 
 ```bash

@@ -9,22 +9,34 @@ from __future__ import annotations
 import io
 import zipfile
 from collections.abc import Iterable
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass
 from datetime import date, timedelta
 from pathlib import Path
 
 import httpx
 import polars as pl
-from tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_exponential
+from tenacity import retry, retry_if_exception, stop_after_attempt, wait_exponential
 
 from expiry_sentinel.config import Settings, get_settings
-from expiry_sentinel.storage import record_manifest, write_parquet_partition
+from expiry_sentinel.storage import hive_path, record_manifest, write_parquet_partition
 
 LEGACY_CUTOVER = date(2024, 7, 8)
 USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
     "(KHTML, like Gecko) Chrome/126.0 Safari/537.36"
 )
+
+
+def _retryable_http_error(exc: BaseException) -> bool:
+    """Retry transient network/rate/server failures, not deterministic 400/404 responses."""
+
+    if isinstance(exc, httpx.TransportError):
+        return True
+    if isinstance(exc, httpx.HTTPStatusError) and exc.response is not None:
+        return exc.response.status_code == 429 or exc.response.status_code >= 500
+    return False
+
 
 
 class BhavcopyNotAvailable(RuntimeError):
@@ -77,7 +89,7 @@ class BhavcopyClient:
         return self.cache_root / segment / f"{day.isoformat()}.zip"
 
     @retry(
-        retry=retry_if_exception_type((httpx.TransportError, httpx.HTTPStatusError)),
+        retry=retry_if_exception(_retryable_http_error),
         wait=wait_exponential(multiplier=1, min=1, max=20),
         stop=stop_after_attempt(4),
         reraise=True,
@@ -333,6 +345,7 @@ def ingest_bhavcopies(
     settings: Settings | None = None,
     segments: tuple[str, ...] = ("cm", "fo"),
     refresh: bool = False,
+    workers: int = 4,
 ) -> dict[str, int]:
     """Fetch and normalize all available weekday bhavcopies in a date range."""
 
@@ -343,15 +356,30 @@ def ingest_bhavcopies(
     for segment in segments:
         ok = 0
         failed = 0
-        for day in daterange(start, end):
-            if day.weekday() >= 5:
-                continue
+
+        def one(day: date, segment: str = segment) -> bool:
+            target = hive_path(
+                settings.raw_dir / "bhavcopy" / segment,
+                {"year": day.year, "month": f"{day.month:02d}", "date": day.isoformat()},
+            )
+            if not refresh and target.exists() and client.cache_path(day, segment).exists():
+                return True
             try:
-                raw, source = client.read_csv(day, segment, refresh=refresh)
+                thread_client = BhavcopyClient(settings)
+                raw, source = thread_client.read_csv(day, segment, refresh=refresh)
                 write_bhavcopy_partition(raw, settings, day, segment, source)
-                ok += 1
+                return True
             except BhavcopyNotAvailable:
-                failed += 1
+                return False
+
+        days = [day for day in daterange(start, end) if day.weekday() < 5]
+        with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
+            futures = {pool.submit(one, day): day for day in days}
+            for future in as_completed(futures):
+                if future.result():
+                    ok += 1
+                else:
+                    failed += 1
         counts[segment] = ok
         failures[segment] = failed
     return {

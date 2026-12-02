@@ -55,11 +55,20 @@ def load_minute_bars(
         return pl.DataFrame()
 
 
-def load_bhavcopy(root: Path, segment: str, start: date, end: date) -> pl.DataFrame:
+def load_bhavcopy(
+    root: Path,
+    segment: str,
+    start: date,
+    end: date,
+    *,
+    symbols: set[str] | None = None,
+) -> pl.DataFrame:
     scan = scan_tree(root / segment)
     if scan is None:
         return pl.DataFrame()
     lf = scan.filter(pl.col("trade_date").ge(start), pl.col("trade_date").le(end))
+    if symbols and "symbol" in lf.collect_schema().names():
+        lf = lf.filter(pl.col("symbol").str.to_uppercase().is_in(sorted(s.upper() for s in symbols)))
     try:
         return lf.collect()
     except Exception:

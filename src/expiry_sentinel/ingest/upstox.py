@@ -20,13 +20,24 @@ from typing import Any
 
 import httpx
 import polars as pl
-from tenacity import retry, retry_if_exception_type, stop_after_attempt, wait_exponential
+from tenacity import retry, retry_if_exception, stop_after_attempt, wait_exponential
 
 from expiry_sentinel.config import Settings, get_settings
 from expiry_sentinel.storage import record_manifest, write_parquet_partition
 
 UPSTOX_BASE = "https://api.upstox.com"
 INSTRUMENT_MASTER_URL = "https://assets.upstox.com/market-quote/instruments/exchange/NSE.json.gz"
+
+
+def _retryable_http_error(exc: BaseException) -> bool:
+    """Retry transient network/rate/server failures, not deterministic 400/404 responses."""
+
+    if isinstance(exc, httpx.TransportError):
+        return True
+    if isinstance(exc, httpx.HTTPStatusError) and exc.response is not None:
+        return exc.response.status_code == 429 or exc.response.status_code >= 500
+    return False
+
 
 
 class RateLimiter:
@@ -73,7 +84,7 @@ class UpstoxClient:
         return self.cache_root / digest[:2] / f"{digest}.json.gz"
 
     @retry(
-        retry=retry_if_exception_type((httpx.TransportError, httpx.HTTPStatusError)),
+        retry=retry_if_exception(_retryable_http_error),
         wait=wait_exponential(multiplier=1, min=1, max=30),
         stop=stop_after_attempt(5),
         reraise=True,

@@ -468,8 +468,13 @@ def compute_feature_table(
     if not days:
         return pl.DataFrame()
 
-    fo = load_bhavcopy(settings.raw_dir / "bhavcopy", "fo", load_start, load_end)
-    cash_eod = load_bhavcopy(settings.raw_dir / "bhavcopy", "cm", load_start, load_end)
+    relevant_bhav_symbols = {m.symbol.upper() for m in target_members_union} | {cfg.bhavcopy_symbol.upper()}
+    fo = load_bhavcopy(
+        settings.raw_dir / "bhavcopy", "fo", load_start, load_end, symbols=relevant_bhav_symbols
+    )
+    cash_eod = load_bhavcopy(
+        settings.raw_dir / "bhavcopy", "cm", load_start, load_end, symbols=relevant_bhav_symbols
+    )
     expiry_days = set()
     if fo.height:
         expiry_days = set(
@@ -559,8 +564,9 @@ def compute_feature_table(
     if qa_rows:
         qa = pl.DataFrame(qa_rows)
         df = df.join(qa, on=["date", "index"], how="left")
+    monthly_days = monthly_expiry_days(fo, cfg.bhavcopy_symbol)
     expiry_types = {
-        day: ("monthly" if day in monthly_expiry_days(fo, cfg.bhavcopy_symbol) else "weekly_or_midmonth")
+        day: ("monthly" if day in monthly_days else "weekly_or_midmonth")
         for day in expiry_days
     }
     df = add_control_columns(df, expiry_types=expiry_types, index=cfg.index)

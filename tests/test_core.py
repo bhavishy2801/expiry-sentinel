@@ -160,3 +160,17 @@ def test_legacy_fo_and_cash_normalizers():
 
 def test_robust_z_zero_mad_missing():
     assert robust_z(2.0, [1.0] * 10) is None
+
+
+def test_price_scale_invariance_property():
+    from hypothesis import given
+    from hypothesis import strategies as st
+
+    @given(scale=st.floats(min_value=0.01, max_value=1000.0, allow_nan=False, allow_infinity=False))
+    def check(scale):
+        day = make_synthetic_day(date(2024, 1, 2), seed=9)
+        scaled = make_synthetic_day(date(2024, 1, 2), seed=9)
+        scaled.constituent_close = scaled.constituent_close * scale
+        assert compute_strategy_a_raw(day)['A1'] == pytest.approx(compute_strategy_a_raw(scaled)['A1'])
+
+    check()

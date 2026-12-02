@@ -47,7 +47,11 @@ evidence for changes.
    prices are not invented except bounded forward-fill for alignment, as documented in the pre-registration.
 6. **Rate limits.** Upstox documents historical-candle limits of 50 requests/second, 500/minute and
    2,000/30 minutes. The client uses conservative serialized requests, caching and retry with backoff.
-7. **No identity in public data.** Prices and volumes cannot identify who traded. The output is a market
+7. **Delisted cash constituents.** Upstox active-cash historical candles do not reliably cover
+   delisted or merged equities. For example HDFC Ltd (merged into HDFC Bank in July 2023) returned
+   HTTP 400 in a January 2023 probe. Consequently, early-2023 broad-market residuals can omit delisted
+   heavyweight constituents; QA reports missing series and this limitation is part of the Tier-1 result.
+8. **No identity in public data.** Prices and volumes cannot identify who traded. The output is a market
    pattern score only.
 
 ## Tiering
