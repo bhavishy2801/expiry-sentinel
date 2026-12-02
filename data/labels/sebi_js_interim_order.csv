@@ -1,0 +1,22 @@
+date,index,strategy,source_table
+2023-08-31,BANKNIFTY,intraday,Table 44
+2023-09-13,BANKNIFTY,intraday,Table 44
+2023-09-20,BANKNIFTY,intraday,Table 44
+2023-09-28,BANKNIFTY,intraday,Table 44
+2023-10-04,BANKNIFTY,marking_close,Table 44
+2023-10-18,BANKNIFTY,intraday,Table 44
+2023-10-26,BANKNIFTY,intraday,Table 44
+2023-12-06,BANKNIFTY,intraday,Table 44
+2024-01-03,BANKNIFTY,intraday,Table 44
+2024-01-17,BANKNIFTY,intraday,Table 44
+2024-03-06,BANKNIFTY,intraday,Table 44
+2024-04-16,BANKNIFTY,intraday,Table 44
+2024-05-08,BANKNIFTY,marking_close,Table 44
+2024-05-15,BANKNIFTY,intraday,Table 44
+2024-05-29,BANKNIFTY,intraday,Table 44
+2024-06-19,BANKNIFTY,intraday,Table 44
+2024-07-03,BANKNIFTY,intraday,Table 44
+2024-07-10,BANKNIFTY,marking_close,Table 44
+2025-05-08,NIFTY,marking_close,Table 44
+2025-05-15,NIFTY,marking_close,Table 44
+2025-05-22,NIFTY,marking_close,Table 44

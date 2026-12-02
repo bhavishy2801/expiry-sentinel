@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.venv/
+
+# Data artifacts: rebuilt by scripts. Labels and small reference metadata are committed.
+data/raw/
+data/clean/
+data/features/
+data/cache/
+data/interim/
+data/*.duckdb
+results/*
+!results/.gitkeep
+
+# Local secrets and OS/editor noise
+.env
+.env.*
+!.env.example
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
