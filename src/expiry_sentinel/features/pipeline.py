@@ -166,6 +166,14 @@ def fo_aggregates(
 ) -> tuple[float, float, float, float]:
     """Return option-notional, cash, index-futures and stock-futures turnover."""
 
+    required_fo = {"symbol", "instrument_type", "expiry_date", "traded_value"}
+    if (fo_day.height == 0 or not required_fo.issubset(fo_day.columns)) and (
+        cash_day.height == 0 or "total_traded_value" not in cash_day.columns
+    ):
+        return 0.0, 0.0, 0.0, 0.0
+    if fo_day.height == 0 or not required_fo.issubset(fo_day.columns):
+        cash = cash_day.filter(pl.col("symbol").str.to_uppercase().is_in([s.upper() for s in constituent_symbols]))
+        return 0.0, _sum_column(cash, "total_traded_value"), 0.0, 0.0
     symbol_upper = [s.upper() for s in constituent_symbols]
     opt = fo_day.filter(
         pl.col("symbol").str.to_uppercase().eq(index_symbol.upper()),
@@ -195,6 +203,9 @@ def previous_option_oi(
     index_symbol: str,
     expiry_day: date,
 ) -> dict[float, float]:
+    required = {"symbol", "instrument_type", "expiry_date", "strike", "open_interest"}
+    if fo_prev.height == 0 or not required.issubset(fo_prev.columns):
+        return {}
     rows = fo_prev.filter(
         pl.col("symbol").str.to_uppercase().eq(index_symbol.upper()),
         pl.col("instrument_type").is_in(["OPTIDX", "IDO"]),

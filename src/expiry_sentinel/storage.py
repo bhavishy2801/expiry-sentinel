@@ -6,11 +6,27 @@ import hashlib
 import json
 import os
 import tempfile
+import time
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 import polars as pl
+
+
+def _replace_with_retry(tmp_name: str, path: Path, *, attempts: int = 8) -> None:
+    """Windows-tolerant replacement; antivirus/indexers can transiently lock destination files."""
+
+    last_error: OSError | None = None
+    for attempt in range(attempts):
+        try:
+            _replace_with_retry(tmp_name, path)
+            return
+        except PermissionError as exc:
+            last_error = exc
+            time.sleep(0.1 * (attempt + 1))
+    if last_error is not None:
+        raise last_error
 
 
 def sha256_file(path: Path) -> str:
@@ -53,7 +69,7 @@ def write_parquet_partition(
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp.parquet")
     df.write_parquet(tmp, compression="zstd")
-    os.replace(tmp, path)
+    _replace_with_retry(str(tmp), path)
     return path
 
 
