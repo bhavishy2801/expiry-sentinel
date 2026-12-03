@@ -1,0 +1,12 @@
+{
+  "generated_at": "2026-12-03T08:21:01.990292+00:00",
+  "source": "aggregated from local raw minute bars; not raw tick or minute redistribution",
+  "selected_days": {
+    "BANKNIFTY": 103,
+    "NIFTY": 184
+  },
+  "index_path_rows": 107623,
+  "index_path_days": 287,
+  "heatmap_rows": 261125,
+  "heatmap_days": 287
+}

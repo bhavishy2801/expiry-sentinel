@@ -1,0 +1,394 @@
+{
+  "index": "BANKNIFTY",
+  "method": "stored raw features with recomputed trailing robust baselines",
+  "period": {
+    "end": "2025-03-31",
+    "start": "2023-01-01"
+  },
+  "rows": [
+    {
+      "available": true,
+      "baseline_window": 10,
+      "exclude_labeled_from_baseline": false,
+      "intraday": {
+        "auroc_unlabeled_negative_lower_bound": 0.5314393939393939,
+        "bootstrap_ci95_mean_rank_pct": [
+          0.4058252427184466,
+          0.6789644012944982
+        ],
+        "label_dates_missing_from_population": [],
+        "label_rank_percentiles": [
+          0.2815533980582524,
+          0.7475728155339806,
+          0.7475728155339806,
+          0.2815533980582524,
+          0.7475728155339806,
+          0.2815533980582524,
+          0.2815533980582524,
+          0.2815533980582524,
+          0.9563106796116505,
+          0.9563106796116505,
+          0.2815533980582524,
+          0.7475728155339806,
+          0.2815533980582524,
+          0.2815533980582524,
+          0.7475728155339806
+        ],
+        "mean_rank_pct": 0.5268608414239483,
+        "median_rank_pct": 0.2815533980582524,
+        "n_labels": 15,
+        "n_population": 103,
+        "permutation_p": 0.3503248375812094,
+        "recall_at": {
+          "10": 0.13333333333333333,
+          "20": 0.2,
+          "30": 0.3333333333333333
+        }
+      },
+      "marking_close": {
+        "auroc_unlabeled_negative_lower_bound": 0.405,
+        "bootstrap_ci95_mean_rank_pct": [
+          0.28640776699029125,
+          0.6504854368932039
+        ],
+        "label_dates_missing_from_population": [],
+        "label_rank_percentiles": [
+          0.28640776699029125,
+          0.28640776699029125,
+          0.6504854368932039
+        ],
+        "mean_rank_pct": 0.4077669902912621,
+        "median_rank_pct": 0.28640776699029125,
+        "n_labels": 3,
+        "n_population": 103,
+        "permutation_p": 0.8115942028985508,
+        "recall_at": {
+          "10": 0.0,
+          "20": 0.0,
+          "30": 0.0
+        }
+      },
+      "rows": 103
+    },
+    {
+      "available": true,
+      "baseline_window": 10,
+      "exclude_labeled_from_baseline": true,
+      "intraday": {
+        "auroc_unlabeled_negative_lower_bound": 0.5276515151515151,
+        "bootstrap_ci95_mean_rank_pct": [
+          0.41326860841423935,
+          0.6503398058252426
+        ],
+        "label_dates_missing_from_population": [],
+        "label_rank_percentiles": [
+          0.3737864077669903,
+          0.8446601941747572,
+          0.9660194174757282,
+          0.3737864077669903,
+          0.3737864077669903,
+          0.3737864077669903,
+          0.3737864077669903,
+          0.3737864077669903,
+          0.9660194174757282,
+          0.9660194174757282,
+          0.3737864077669903,
+          0.3737864077669903,
+          0.3737864077669903,
+          0.3737864077669903,
+          0.3737864077669903
+        ],
+        "mean_rank_pct": 0.5236245954692555,
+        "median_rank_pct": 0.3737864077669903,
+        "n_labels": 15,
+        "n_population": 103,
+        "permutation_p": 0.32283858070964516,
+        "recall_at": {
+          "10": 0.2,
+          "20": 0.26666666666666666,
+          "30": 0.26666666666666666
+        }
+      },
+      "marking_close": {
+        "auroc_unlabeled_negative_lower_bound": 0.345,
+        "bootstrap_ci95_mean_rank_pct": [
+          0.34951456310679613,
+          0.34951456310679613
+        ],
+        "label_dates_missing_from_population": [],
+        "label_rank_percentiles": [
+          0.34951456310679613,
+          0.34951456310679613,
+          0.34951456310679613
+        ],
+        "mean_rank_pct": 0.34951456310679613,
+        "median_rank_pct": 0.34951456310679613,
+        "n_labels": 3,
+        "n_population": 103,
+        "permutation_p": 1.0,
+        "recall_at": {
+          "10": 0.0,
+          "20": 0.0,
+          "30": 0.0
+        }
+      },
+      "rows": 103
+    },
+    {
+      "available": true,
+      "baseline_window": 20,
+      "exclude_labeled_from_baseline": false,
+      "intraday": {
+        "auroc_unlabeled_negative_lower_bound": 0.5409090909090909,
+        "bootstrap_ci95_mean_rank_pct": [
+          0.41432038834951457,
+          0.6555582524271844
+        ],
+        "label_dates_missing_from_population": [],
+        "label_rank_percentiles": [
+          0.3446601941747573,
+          0.3446601941747573,
+          0.7961165048543689,
+          0.3446601941747573,
+          0.7961165048543689,
+          0.7961165048543689,
+          0.3446601941747573,
+          0.3446601941747573,
+          0.7961165048543689,
+          0.941747572815534,
+          0.3446601941747573,
+          0.3446601941747573,
+          0.3446601941747573,
+          0.3446601941747573,
+          0.7961165048543689
+        ],
+        "mean_rank_pct": 0.5349514563106796,
+        "median_rank_pct": 0.3446601941747573,
+        "n_labels": 15,
+        "n_population": 103,
+        "permutation_p": 0.2563718140929535,
+        "recall_at": {
+          "10": 0.06666666666666667,
+          "20": 0.26666666666666666,
+          "30": 0.4
+        }
+      },
+      "marking_close": {
+        "auroc_unlabeled_negative_lower_bound": 0.325,
+        "bootstrap_ci95_mean_rank_pct": [
+          0.3300970873786408,
+          0.3300970873786408
+        ],
+        "label_dates_missing_from_population": [],
+        "label_rank_percentiles": [
+          0.3300970873786408,
+          0.3300970873786408,
+          0.3300970873786408
+        ],
+        "mean_rank_pct": 0.3300970873786408,
+        "median_rank_pct": 0.3300970873786408,
+        "n_labels": 3,
+        "n_population": 103,
+        "permutation_p": 1.0,
+        "recall_at": {
+          "10": 0.0,
+          "20": 0.0,
+          "30": 0.0
+        }
+      },
+      "rows": 103
+    },
+    {
+      "available": true,
+      "baseline_window": 20,
+      "exclude_labeled_from_baseline": true,
+      "intraday": {
+        "auroc_unlabeled_negative_lower_bound": 0.5549242424242424,
+        "bootstrap_ci95_mean_rank_pct": [
+          0.4155339805825243,
+          0.667313915857605
+        ],
+        "label_dates_missing_from_population": [],
+        "label_rank_percentiles": [
+          0.32524271844660196,
+          0.32524271844660196,
+          0.7766990291262136,
+          0.32524271844660196,
+          0.7766990291262136,
+          0.7766990291262136,
+          0.7766990291262136,
+          0.32524271844660196,
+          0.7766990291262136,
+          0.941747572815534,
+          0.32524271844660196,
+          0.32524271844660196,
+          0.32524271844660196,
+          0.32524271844660196,
+          0.7766990291262136
+        ],
+        "mean_rank_pct": 0.546925566343042,
+        "median_rank_pct": 0.32524271844660196,
+        "n_labels": 15,
+        "n_population": 103,
+        "permutation_p": 0.23588205897051473,
+        "recall_at": {
+          "10": 0.06666666666666667,
+          "20": 0.26666666666666666,
+          "30": 0.4
+        }
+      },
+      "marking_close": {
+        "auroc_unlabeled_negative_lower_bound": 0.32,
+        "bootstrap_ci95_mean_rank_pct": [
+          0.32524271844660196,
+          0.32524271844660196
+        ],
+        "label_dates_missing_from_population": [],
+        "label_rank_percentiles": [
+          0.32524271844660196,
+          0.32524271844660196,
+          0.32524271844660196
+        ],
+        "mean_rank_pct": 0.32524271844660196,
+        "median_rank_pct": 0.32524271844660196,
+        "n_labels": 3,
+        "n_population": 103,
+        "permutation_p": 1.0,
+        "recall_at": {
+          "10": 0.0,
+          "20": 0.0,
+          "30": 0.0
+        }
+      },
+      "rows": 103
+    },
+    {
+      "available": true,
+      "baseline_window": 40,
+      "exclude_labeled_from_baseline": false,
+      "intraday": {
+        "auroc_unlabeled_negative_lower_bound": 0.574621212121212,
+        "bootstrap_ci95_mean_rank_pct": [
+          0.4420711974110033,
+          0.6854368932038833
+        ],
+        "label_dates_missing_from_population": [],
+        "label_rank_percentiles": [
+          0.32038834951456313,
+          0.32038834951456313,
+          0.7766990291262136,
+          0.32038834951456313,
+          0.7766990291262136,
+          0.7766990291262136,
+          0.7766990291262136,
+          0.7766990291262136,
+          0.7766990291262136,
+          0.7766990291262136,
+          0.32038834951456313,
+          0.32038834951456313,
+          0.32038834951456313,
+          0.32038834951456313,
+          0.7766990291262136
+        ],
+        "mean_rank_pct": 0.5637540453074433,
+        "median_rank_pct": 0.7766990291262136,
+        "n_labels": 15,
+        "n_population": 103,
+        "permutation_p": 0.1409295352323838,
+        "recall_at": {
+          "10": 0.0,
+          "20": 0.2,
+          "30": 0.4666666666666667
+        }
+      },
+      "marking_close": {
+        "auroc_unlabeled_negative_lower_bound": 0.325,
+        "bootstrap_ci95_mean_rank_pct": [
+          0.3300970873786408,
+          0.3300970873786408
+        ],
+        "label_dates_missing_from_population": [],
+        "label_rank_percentiles": [
+          0.3300970873786408,
+          0.3300970873786408,
+          0.3300970873786408
+        ],
+        "mean_rank_pct": 0.3300970873786408,
+        "median_rank_pct": 0.3300970873786408,
+        "n_labels": 3,
+        "n_population": 103,
+        "permutation_p": 1.0,
+        "recall_at": {
+          "10": 0.0,
+          "20": 0.0,
+          "30": 0.0
+        }
+      },
+      "rows": 103
+    },
+    {
+      "available": true,
+      "baseline_window": 40,
+      "exclude_labeled_from_baseline": true,
+      "intraday": {
+        "auroc_unlabeled_negative_lower_bound": 0.5886363636363636,
+        "bootstrap_ci95_mean_rank_pct": [
+          0.445631067961165,
+          0.6935275080906148
+        ],
+        "label_dates_missing_from_population": [],
+        "label_rank_percentiles": [
+          0.3155339805825243,
+          0.3155339805825243,
+          0.7572815533980582,
+          0.3155339805825243,
+          0.941747572815534,
+          0.7572815533980582,
+          0.7572815533980582,
+          0.7572815533980582,
+          0.7572815533980582,
+          0.941747572815534,
+          0.3155339805825243,
+          0.3155339805825243,
+          0.3155339805825243,
+          0.3155339805825243,
+          0.7572815533980582
+        ],
+        "mean_rank_pct": 0.5757281553398058,
+        "median_rank_pct": 0.7572815533980582,
+        "n_labels": 15,
+        "n_population": 103,
+        "permutation_p": 0.10644677661169415,
+        "recall_at": {
+          "10": 0.13333333333333333,
+          "20": 0.2,
+          "30": 0.4666666666666667
+        }
+      },
+      "marking_close": {
+        "auroc_unlabeled_negative_lower_bound": 0.31,
+        "bootstrap_ci95_mean_rank_pct": [
+          0.3155339805825243,
+          0.3155339805825243
+        ],
+        "label_dates_missing_from_population": [],
+        "label_rank_percentiles": [
+          0.3155339805825243,
+          0.3155339805825243,
+          0.3155339805825243
+        ],
+        "mean_rank_pct": 0.3155339805825243,
+        "median_rank_pct": 0.3155339805825243,
+        "n_labels": 3,
+        "n_population": 103,
+        "permutation_p": 1.0,
+        "recall_at": {
+          "10": 0.0,
+          "20": 0.0,
+          "30": 0.0
+        }
+      },
+      "rows": 103
+    }
+  ]
+}

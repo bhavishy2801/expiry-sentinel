@@ -1,0 +1,14 @@
+services:
+  - type: web
+    name: expiry-sentinel
+    runtime: python
+    plan: free
+    buildCommand: pip install --upgrade pip && pip install -r requirements.txt
+    startCommand: streamlit run app/streamlit_app.py --server.port $PORT --server.address 0.0.0.0 --server.headless true
+    healthCheckPath: /healthz
+    autoDeploy: true
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.14.7"
+      - key: STREAMLIT_BROWSER_GATHER_USAGE_STATS
+        value: "false"

@@ -9,15 +9,22 @@ __pycache__/
 htmlcov/
 .venv/
 
-# Data artifacts: rebuilt by scripts. Labels and small reference metadata are committed.
+# Data artifacts: rebuilt by scripts. Labels, compact deployment artifacts,
+# and the small derived tables needed by the read-only dashboard are committed.
 data/raw/
 data/clean/
-data/features/
+data/features/*
+!data/features/index=BANKNIFTY/
+!data/features/index=BANKNIFTY/features.parquet
+!data/features/index=NIFTY/
+!data/features/index=NIFTY/features.parquet
 data/cache/
 data/interim/
 data/*.duckdb
 results/*
 !results/.gitkeep
+!results/*.json
+!results/*.parquet
 
 # Local secrets and OS/editor noise
 .env

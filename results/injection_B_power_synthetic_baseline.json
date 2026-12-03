@@ -1,0 +1,53 @@
+{
+  "rows": [
+    {
+      "clean_threshold_q95": 0.7525539245447329,
+      "n": 200,
+      "power": 0.04,
+      "q_fraction": 0.01,
+      "strategy": "B",
+      "valid": 200
+    },
+    {
+      "clean_threshold_q95": 0.7525539245447329,
+      "n": 200,
+      "power": 0.055,
+      "q_fraction": 0.02,
+      "strategy": "B",
+      "valid": 200
+    },
+    {
+      "clean_threshold_q95": 0.7525539245447329,
+      "n": 200,
+      "power": 0.075,
+      "q_fraction": 0.05,
+      "strategy": "B",
+      "valid": 200
+    },
+    {
+      "clean_threshold_q95": 0.7525539245447329,
+      "n": 200,
+      "power": 0.115,
+      "q_fraction": 0.1,
+      "strategy": "B",
+      "valid": 200
+    },
+    {
+      "clean_threshold_q95": 0.7525539245447329,
+      "n": 200,
+      "power": 0.255,
+      "q_fraction": 0.2,
+      "strategy": "B",
+      "valid": 200
+    },
+    {
+      "clean_threshold_q95": 0.7525539245447329,
+      "n": 200,
+      "power": 0.365,
+      "q_fraction": 0.3,
+      "strategy": "B",
+      "valid": 200
+    }
+  ],
+  "semantics": "feature-level power; no attribution"
+}

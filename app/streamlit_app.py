@@ -20,6 +20,7 @@ ROOT = Path(__file__).resolve().parents[1]
 RESULTS = ROOT / "results"
 FEATURES = ROOT / "data" / "features"
 RAW_MINUTE = ROOT / "data" / "raw" / "upstox" / "minute"
+DEPLOY = ROOT / "data" / "deploy"
 DOCS = ROOT / "docs"
 
 BANNER = (
@@ -183,9 +184,42 @@ def load_features(index: str) -> pl.DataFrame:
     return pl.read_parquet(path)
 
 
+@st.cache_data(show_spinner=False, max_entries=1)
+def load_deploy_index_frame() -> pl.DataFrame:
+    path = DEPLOY / "index_paths.parquet"
+    if not path.exists():
+        return pl.DataFrame()
+    try:
+        return pl.read_parquet(path)
+    except Exception:
+        return pl.DataFrame()
+
+
+@st.cache_data(show_spinner=False, max_entries=1)
+def load_deploy_heatmap_frame() -> pl.DataFrame:
+    path = DEPLOY / "constituent_heatmaps.parquet"
+    if not path.exists():
+        return pl.DataFrame()
+    try:
+        return pl.read_parquet(path)
+    except Exception:
+        return pl.DataFrame()
+
+
 @st.cache_data(show_spinner=False, max_entries=80)
 def load_day_index_paths(index: str, day_iso: str, beta: float) -> pd.DataFrame:
-    """Load one-day index/market minute bars and compute normalized/residual paths."""
+    """Load one-day index/market paths, preferring compact deployment artifacts."""
+
+    deploy = load_deploy_index_frame()
+    if deploy.height:
+        frame = deploy.filter(
+            (pl.col("index").cast(pl.String) == index.upper())
+            & (pl.col("date").cast(pl.String) == day_iso)
+        ).sort("time")
+        if frame.height:
+            return frame.select(
+                ["time", "index_cumret", "market_cumret", "residual_cumret"]
+            ).to_pandas()
 
     from expiry_sentinel.config import index_config
     from expiry_sentinel.ingest.local import load_minute_bars
@@ -221,6 +255,17 @@ def load_day_index_paths(index: str, day_iso: str, beta: float) -> pd.DataFrame:
 @st.cache_data(show_spinner=False, max_entries=32)
 def load_constituent_turnover_heatmap(index: str, day_iso: str, symbols: tuple[str, ...]) -> pd.DataFrame:
     """Return row-normalized 15-minute constituent turnover shares for a single day."""
+
+    deploy = load_deploy_heatmap_frame()
+    if deploy.height:
+        frame = deploy.filter(
+            (pl.col("index").cast(pl.String) == index.upper())
+            & (pl.col("date").cast(pl.String) == day_iso)
+        )
+        if frame.height:
+            pdf = frame.select(["symbol", "bucket", "share"]).to_pandas()
+            pivot = pdf.pivot(index="symbol", columns="bucket", values="share").fillna(0.0)
+            return pivot[sorted(pivot.columns)]
 
     from expiry_sentinel.ingest.local import load_minute_bars
 

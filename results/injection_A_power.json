@@ -1,0 +1,59 @@
+{
+  "rows": [
+    {
+      "clean_threshold_q95": 0.7934801030034976,
+      "data_source": "real_low_score_expiry_days",
+      "n": 30,
+      "power": 0.13333333333333333,
+      "q_fraction": 0.01,
+      "strategy": "A",
+      "valid": 30
+    },
+    {
+      "clean_threshold_q95": 0.7934801030034976,
+      "data_source": "real_low_score_expiry_days",
+      "n": 30,
+      "power": 0.13333333333333333,
+      "q_fraction": 0.02,
+      "strategy": "A",
+      "valid": 30
+    },
+    {
+      "clean_threshold_q95": 0.7934801030034976,
+      "data_source": "real_low_score_expiry_days",
+      "n": 30,
+      "power": 0.23333333333333334,
+      "q_fraction": 0.05,
+      "strategy": "A",
+      "valid": 30
+    },
+    {
+      "clean_threshold_q95": 0.7934801030034976,
+      "data_source": "real_low_score_expiry_days",
+      "n": 30,
+      "power": 0.23333333333333334,
+      "q_fraction": 0.1,
+      "strategy": "A",
+      "valid": 30
+    },
+    {
+      "clean_threshold_q95": 0.7934801030034976,
+      "data_source": "real_low_score_expiry_days",
+      "n": 30,
+      "power": 0.3333333333333333,
+      "q_fraction": 0.2,
+      "strategy": "A",
+      "valid": 30
+    },
+    {
+      "clean_threshold_q95": 0.7934801030034976,
+      "data_source": "real_low_score_expiry_days",
+      "n": 30,
+      "power": 0.4666666666666667,
+      "q_fraction": 0.3,
+      "strategy": "A",
+      "valid": 30
+    }
+  ],
+  "semantics": "feature-level power on real low-score expiry days; no attribution"
+}

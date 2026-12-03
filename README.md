@@ -50,6 +50,37 @@ streamlit run app/streamlit_app.py --server.port 8501
 Then open http://127.0.0.1:8501/. Do not run the app with plain `python app/streamlit_app.py`; that
 executes the script without starting Streamlit's web server.
 
+## Render deployment
+
+This repository includes a `render.yaml` blueprint, pinned `requirements.txt`, `.python-version`,
+and the small derived artifacts needed for a read-only dashboard deployment. Raw minute data is not
+committed. `data/deploy/` contains compact cumulative-return paths and normalized constituent-turnover
+shares used by the day-forensics charts; regenerate it locally with:
+
+```bash
+python scripts/export_dashboard_assets.py
+```
+
+Manual Render settings are:
+
+| Field | Value |
+|---|---|
+| Service type | Web Service |
+| Repository | `bhavishy2801/expiry-sentinel` |
+| Branch | `master` |
+| Root directory | leave blank |
+| Runtime | Python |
+| Instance type | Free (or higher) |
+| Build command | `pip install --upgrade pip && pip install -r requirements.txt` |
+| Start command | `streamlit run app/streamlit_app.py --server.port $PORT --server.address 0.0.0.0 --server.headless true` |
+| Health check path | `/healthz` |
+| `PYTHON_VERSION` | `3.14.7` |
+| `STREAMLIT_BROWSER_GATHER_USAGE_STATS` | `false` |
+
+No persistent disk or secrets are required for the read-only deployment. Free Render instances sleep
+when idle, so the first request after inactivity can be slow. Before publishing derived market-data
+artifacts, confirm that redistribution is permitted by the applicable data-provider terms.
+
 ## Repository guide
 
 - `docs/PREREGISTRATION.md` — frozen feature, threshold and evaluation protocol.
@@ -66,7 +97,8 @@ executes the script without starting Streamlit's web server.
 2. Treat labels as positive-unlabeled, tiny and selected with bias.
 3. Thresholds are pre-registered before evaluation; evaluation records the preregistration hash.
 4. No investment advice or trading signals.
-5. Do not commit tokens or downloaded vendor data. Data artifacts are rebuilt by scripts.
+5. Do not commit tokens or raw downloaded vendor data. Small derived deployment artifacts may be
+   committed only after confirming the applicable data-provider terms.
 
 ## Licence
 

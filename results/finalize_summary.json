@@ -1,0 +1,11 @@
+{
+  "keys": [
+    "baseline_sensitivity",
+    "evaluation",
+    "qa_path",
+    "real_injection_A",
+    "real_injection_B",
+    "report_path"
+  ],
+  "report_path": "C:\\Coding\\expiry-sentinel\\docs\\REPORT.md"
+}
