@@ -30,31 +30,31 @@ BANNER = (
 )
 
 COLORS = {
-    "bg": "#FF4D00",
+    "bg": "#0B0E11",
     "black": "#000000",
-    "white": "#FFFFFF",
-    "panel": "#000000",
-    "panel2": "#111111",
-    "border": "#000000",
-    "text": "#000000",
-    "muted": "#666666",
-    "cyan": "#FF4D00",
-    "blue": "#FFFFFF",
-    "violet": "#FFFFFF",
-    "green": "#FF4D00",
-    "amber": "#FFFFFF",
-    "red": "#FF4D00",
-    "orange": "#FF4D00",
-    "gray": "#777777",
+    "white": "#F0F3F4",
+    "panel": "#11161B",
+    "panel2": "#171D23",
+    "border": "#2B333C",
+    "text": "#F0F3F4",
+    "muted": "#AAB4BE",
+    "cyan": "#FF8A3D",
+    "blue": "#7FA8C9",
+    "violet": "#D7B56D",
+    "green": "#7FB6A4",
+    "amber": "#E2C078",
+    "red": "#E17A76",
+    "orange": "#FF8A3D",
+    "gray": "#8C98A4",
 }
 
 PLOTLY_COLORWAY = [
-    "#FF4D00",
-    "#FFFFFF",
-    "#777777",
-    "#FF8A55",
-    "#BBBBBB",
-    "#000000",
+    "#FF8A3D",
+    "#7FA8C9",
+    "#7FB6A4",
+    "#E2C078",
+    "#E17A76",
+    "#AAB4BE",
 ]
 
 st.set_page_config(
@@ -130,8 +130,8 @@ def style_fig(fig: go.Figure, *, height: int = 430, legend: bool = True) -> go.F
         template="plotly_dark",
         height=height,
         paper_bgcolor="rgba(0,0,0,0)",
-        plot_bgcolor="#050505",
-        font={"family": "Space Mono", "color": "#FFFFFF"},
+        plot_bgcolor="#11161B",
+        font={"family": "Inter", "color": "#DCE3E8"},
         colorway=PLOTLY_COLORWAY,
         margin={"l": 48, "r": 28, "t": 54, "b": 44},
         legend={
@@ -146,8 +146,8 @@ def style_fig(fig: go.Figure, *, height: int = 430, legend: bool = True) -> go.F
         else {"visible": False},
         hoverlabel={"bgcolor": "#0f172a", "bordercolor": "#334155", "font": {"color": "#e2e8f0"}},
     )
-    fig.update_xaxes(gridcolor="rgba(255,255,255,.14)", zerolinecolor="rgba(255,255,255,.30)")
-    fig.update_yaxes(gridcolor="rgba(255,255,255,.14)", zerolinecolor="rgba(255,255,255,.30)")
+    fig.update_xaxes(gridcolor="rgba(220,228,236,.10)", zerolinecolor="rgba(220,228,236,.24)")
+    fig.update_yaxes(gridcolor="rgba(220,228,236,.10)", zerolinecolor="rgba(220,228,236,.24)")
     return fig
 
 
@@ -331,9 +331,7 @@ def hero() -> None:
     freeze = read_json_cached(str(RESULTS / "preregistration_freeze.json")) or {}
     generated = (eval_payload or {}).get("metadata", {}).get("generated_at", "—")
     hash_short = str(freeze.get("sha256", "unfrozen"))[:12]
-    scroll_text = "SCROLL DOWN • SCROLL DOWN • SCROLL DOWN • "
-    marquee_one = "EXPIRY-DAY FORENSICS • PUBLIC DATA • NO ATTRIBUTION • "
-    marquee_two = "BANKNIFTY • NIFTY • INTRADAY REVERSAL • MARKING THE CLOSE • "
+    scroll_text = "PUBLIC DATA • EXPIRY FORENSICS • NO ATTRIBUTION • "
     st.markdown(
         f"""
         <div class="hero">
@@ -364,11 +362,11 @@ def hero() -> None:
             <div class="meta-right">Expiry-day footprint lab<br/>BANKNIFTY / NIFTY<br/>Patterns, never traders</div>
           </div>
         </div>
-        <div class="marquee-section" aria-hidden="true">
-          <div class="marquee-inner">
-            <div class="marquee-row one"><span>{esc(marquee_one * 3)}</span><span>{esc(marquee_one * 3)}</span></div>
-            <div class="marquee-row two"><span>{esc(marquee_two * 3)}</span><span>{esc(marquee_two * 3)}</span></div>
-          </div>
+        <div class="focus-strip" aria-label="Research scope summary">
+          <div class="focus-item"><div class="focus-label">01 / Scope</div><div class="focus-value">Expiry-day forensics</div></div>
+          <div class="focus-item"><div class="focus-label">02 / Evidence</div><div class="focus-value">Public minute data</div></div>
+          <div class="focus-item"><div class="focus-label">03 / Patterns</div><div class="focus-value">Reversal + close</div></div>
+          <div class="focus-item"><div class="focus-label">04 / Boundary</div><div class="focus-value">No attribution</div></div>
         </div>
         <div class="warning-strip"><strong>Research limitation:</strong> {esc(BANNER)}</div>
         """,
@@ -475,7 +473,7 @@ def overview_tab(eval_payload: dict[str, Any] | None, holdout: dict[str, Any] | 
             y="scorecard_A_rank_pct",
             color="label_status",
             symbol="label_status",
-            color_discrete_map={"intraday": COLORS["cyan"], "marking_close": COLORS["violet"], "unlabeled": "rgba(119,119,119,.72)"},
+            color_discrete_map={"intraday": COLORS["cyan"], "marking_close": COLORS["violet"], "unlabeled": "rgba(140,152,164,.72)"},
             hover_data=["scorecard_A_score", "scorecard_A_top_features", "index_day_return", "india_vix_level"],
             opacity=0.88,
         )
@@ -515,7 +513,7 @@ def expiry_tab() -> None:
         color="label_status",
         symbol="label_status",
         size=rank_col if rank_col in scored.columns else None,
-        color_discrete_map={"intraday": COLORS["cyan"], "marking_close": COLORS["violet"], "unlabeled": "rgba(119,119,119,.68)"},
+        color_discrete_map={"intraday": COLORS["cyan"], "marking_close": COLORS["violet"], "unlabeled": "rgba(140,152,164,.68)"},
         hover_data=["date", score_col, rank_col, "control_expiry_type", "index_day_return"],
     )
     fig.update_yaxes(title=selected_label)
@@ -533,7 +531,7 @@ def expiry_tab() -> None:
             fig = px.imshow(
                 heat,
                 aspect="auto",
-                color_continuous_scale=[[0.0,"#FFFFFF"],[0.5,"#111111"],[1.0,"#FF4D00"]],
+                color_continuous_scale=[[0.0,"#7FA8C9"],[0.5,"#171D23"],[1.0,"#FF8A3D"]],
                 zmin=-4,
                 zmax=4,
                 labels={"color": "z"},
@@ -552,7 +550,7 @@ def expiry_tab() -> None:
             marginal="box",
             barmode="overlay",
             opacity=0.68,
-            color_discrete_map={"intraday": COLORS["cyan"], "marking_close": COLORS["violet"], "unlabeled": "#777777"},
+            color_discrete_map={"intraday": COLORS["cyan"], "marking_close": COLORS["violet"], "unlabeled": "#8C98A4"},
         )
         style_fig(fig, height=430)
         plot(fig, 430, alt="Labeled and unlabeled expiry-day score distributions overlap substantially.")
@@ -707,7 +705,7 @@ def day_tab() -> None:
                 fig = px.imshow(
                     heat,
                     aspect="auto",
-                    color_continuous_scale=[[0.0,"#111111"],[0.65,"#FF4D00"],[1.0,"#FFFFFF"]],
+                    color_continuous_scale=[[0.0,"#171D23"],[0.65,"#C75A1E"],[1.0,"#FFB07A"]],
                     labels={"color": "share of symbol day turnover"},
                 )
                 style_fig(fig, height=max(420, 22 * len(heat)), legend=False)
@@ -738,7 +736,7 @@ def day_tab() -> None:
                 y="symbol",
                 orientation="h",
                 color="estimated weight",
-                color_continuous_scale=[[0.0,"#111111"],[0.65,"#FF4D00"],[1.0,"#FFFFFF"]],
+                color_continuous_scale=[[0.0,"#171D23"],[0.65,"#C75A1E"],[1.0,"#FFB07A"]],
             )
             style_fig(fig, height=max(420, 22 * len(fp)), legend=False)
             plot(fig, max(420, 22 * len(fp)), alt="Pre-changepoint turnover is concentrated in the heaviest index constituents.")
@@ -800,7 +798,7 @@ def evaluation_tab(eval_payload: dict[str, Any] | None) -> None:
                 x=rank_col,
                 y="date_label",
                 color=rank_col,
-                color_continuous_scale=[[0.0,"#111111"],[0.65,"#FF4D00"],[1.0,"#FFFFFF"]],
+                color_continuous_scale=[[0.0,"#171D23"],[0.65,"#C75A1E"],[1.0,"#FFB07A"]],
                 hover_data=[score_col],
             )
             fig.update_traces(marker={"size": 12, "line": {"width": 0.8, "color": "rgba(255,255,255,.45)"}})
@@ -903,7 +901,7 @@ def qa_tab(qa: dict[str, Any] | None) -> None:
         zcomp = feature.get("z_completeness", {}) if isinstance(feature.get("z_completeness"), dict) else {}
         if zcomp:
             zdf = pd.DataFrame({"feature": list(zcomp), "completeness": [float(v) for v in zcomp.values()]}).sort_values("completeness")
-            fig = px.bar(zdf, x="completeness", y="feature", orientation="h", color="completeness", color_continuous_scale=[[0.0,"#111111"],[0.65,"#FF4D00"],[1.0,"#FFFFFF"]])
+            fig = px.bar(zdf, x="completeness", y="feature", orientation="h", color="completeness", color_continuous_scale=[[0.0,"#171D23"],[0.65,"#C75A1E"],[1.0,"#FFB07A"]])
             fig.update_xaxes(range=[0, 1.02])
             style_fig(fig, height=430, legend=False)
             plot(fig, 430, alt="Most feature z-scores are complete, while strike-crossing coverage is much sparser.")

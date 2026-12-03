@@ -1,4 +1,4 @@
-# Expiry Sentinel visual theme: Kinetic Orange brutalist interface.
+# Expiry Sentinel visual theme: calm dark forensic interface with restrained orange accents.
 
 [theme]
 base = "dark"
@@ -15,44 +15,44 @@ codeFontSize = "13px"
 linkUnderline = false
 paddingTop = "0.6rem"
 paddingBottom = "3rem"
-primaryColor = "#FF4D00"
-backgroundColor = "#FF4D00"
-secondaryBackgroundColor = "#000000"
-codeBackgroundColor = "#000000"
-textColor = "#000000"
-linkColor = "#000000"
-borderColor = "#000000"
-codeTextColor = "#FFFFFF"
-greenColor = "#FF4D00"
-redColor = "#FFFFFF"
-yellowColor = "#FF4D00"
-orangeColor = "#FF4D00"
-blueColor = "#FFFFFF"
-violetColor = "#FFFFFF"
-grayColor = "#777777"
+primaryColor = "#FF8A3D"
+backgroundColor = "#0B0E11"
+secondaryBackgroundColor = "#171D23"
+codeBackgroundColor = "#171D23"
+textColor = "#F0F3F4"
+linkColor = "#FFB07A"
+borderColor = "#2B333C"
+codeTextColor = "#DCE3E8"
+greenColor = "#7FB6A4"
+redColor = "#E17A76"
+yellowColor = "#E2C078"
+orangeColor = "#FF8A3D"
+blueColor = "#7FA8C9"
+violetColor = "#D7B56D"
+grayColor = "#8C98A4"
 chartCategoricalColors = [
-    "#FF4D00",
-    "#FFFFFF",
-    "#777777",
-    "#FF8A55",
-    "#BBBBBB",
-    "#000000",
+    "#FF8A3D",
+    "#7FA8C9",
+    "#7FB6A4",
+    "#E2C078",
+    "#E17A76",
+    "#AAB4BE",
 ]
 chartSequentialColors = [
-    "#000000",
-    "#2A0B00",
-    "#541600",
-    "#7E2100",
-    "#A82C00",
-    "#D23700",
-    "#FF4D00",
-    "#FF7038",
-    "#FF9470",
-    "#FFFFFF",
+    "#171D23",
+    "#231F1B",
+    "#382315",
+    "#542E17",
+    "#77401B",
+    "#A55220",
+    "#C75A1E",
+    "#FF8A3D",
+    "#FFB07A",
+    "#F0F3F4",
 ]
-dataframeBorderColor = "#000000"
-dataframeHeaderBackgroundColor = "#000000"
-dataframeHeaderTextColor = "#FFFFFF"
+dataframeBorderColor = "#2B333C"
+dataframeHeaderBackgroundColor = "#171D23"
+dataframeHeaderTextColor = "#F0F3F4"
 
 [server]
 runOnSave = true
