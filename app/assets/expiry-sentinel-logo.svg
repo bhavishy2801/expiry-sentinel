@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 330 96" role="img" aria-labelledby="title desc">
+  <title id="title">Expiry Sentinel logo</title>
+  <desc id="desc">Expiry Sentinel wordmark beside a dark square market-reversal mark.</desc>
+  <rect x="5" y="5" width="86" height="86" rx="15" fill="#11161B" stroke="#FF8A3D" stroke-width="4"/>
+  <line x1="17" y1="75" x2="79" y2="75" stroke="#56616D" stroke-width="3" stroke-linecap="round"/>
+  <path d="M17 63 H29 L38 31 L50 70 L60 50 H79" fill="none" stroke="#FF8A3D" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="38" cy="31" r="5.2" fill="#F0F3F4" stroke="#11161B" stroke-width="2"/>
+  <circle cx="79" cy="50" r="3.4" fill="#FFB07A"/>
+  <text x="108" y="43" fill="#F0F3F4" font-family="Archivo Black, Impact, sans-serif" font-size="27" font-weight="900" letter-spacing="-1">EXPIRY</text>
+  <text x="108" y="73" fill="#FF8A3D" font-family="Archivo Black, Impact, sans-serif" font-size="27" font-weight="900" letter-spacing="-1">SENTINEL</text>
+</svg>

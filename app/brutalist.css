@@ -443,3 +443,26 @@ hr { border-color: var(--line); }
         transition-duration: .01ms !important;
     }
 }
+
+/* Brand lockup */
+.hero { position: relative; }
+.hero-brand {
+    position: absolute;
+    top: 1rem;
+    left: 1rem;
+    width: 218px;
+    z-index: 2;
+}
+.hero-brand svg {
+    display: block;
+    width: 100%;
+    height: auto;
+}
+@media (max-width: 680px) {
+    .hero-brand {
+        left: 50%;
+        transform: translateX(-50%);
+        width: 168px;
+    }
+    .hero-core { padding-top: 5.4rem; }
+}

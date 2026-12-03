@@ -60,7 +60,7 @@ PLOTLY_COLORWAY = [
 
 st.set_page_config(
     page_title="Expiry Sentinel",
-    page_icon="◈",
+    page_icon=str(ROOT / "app" / "assets" / "favicon.png"),
     layout="wide",
     initial_sidebar_state="collapsed",
 )
@@ -374,12 +374,15 @@ def score_column_options() -> dict[str, str]:
 def hero() -> None:
     eval_payload = read_json_cached(str(RESULTS / "tier1_banknifty.json"))
     freeze = read_json_cached(str(RESULTS / "preregistration_freeze.json")) or {}
+    logo_path = ROOT / "app" / "assets" / "expiry-sentinel-logo.svg"
+    logo_svg = logo_path.read_text(encoding="utf-8") if logo_path.exists() else ""
     generated = (eval_payload or {}).get("metadata", {}).get("generated_at", "—")
     hash_short = str(freeze.get("sha256", "unfrozen"))[:12]
     scroll_text = "PUBLIC DATA • EXPIRY FORENSICS • NO ATTRIBUTION • "
     st.markdown(
         f"""
         <div class="hero">
+          <div class="hero-brand">{logo_svg}</div>
           <div class="hero-core">
             <div class="eyebrow">Public-market surveillance research</div>
             <h1>Expiry<br/><span class="invert">Sentinel</span></h1>
