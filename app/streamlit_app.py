@@ -30,29 +30,31 @@ BANNER = (
 )
 
 COLORS = {
-    "bg": "#070b14",
-    "panel": "rgba(15, 23, 42, 0.72)",
-    "panel2": "rgba(30, 41, 59, 0.58)",
-    "border": "rgba(148, 163, 184, 0.18)",
-    "text": "#e5edf8",
-    "muted": "#8ea0b8",
-    "cyan": "#22d3ee",
-    "blue": "#60a5fa",
-    "violet": "#a78bfa",
-    "green": "#34d399",
-    "amber": "#fbbf24",
-    "red": "#fb7185",
-    "orange": "#fb923c",
+    "bg": "#FF4D00",
+    "black": "#000000",
+    "white": "#FFFFFF",
+    "panel": "#000000",
+    "panel2": "#111111",
+    "border": "#000000",
+    "text": "#000000",
+    "muted": "#666666",
+    "cyan": "#FF4D00",
+    "blue": "#FFFFFF",
+    "violet": "#FFFFFF",
+    "green": "#FF4D00",
+    "amber": "#FFFFFF",
+    "red": "#FF4D00",
+    "orange": "#FF4D00",
+    "gray": "#777777",
 }
 
 PLOTLY_COLORWAY = [
-    COLORS["cyan"],
-    COLORS["violet"],
-    COLORS["green"],
-    COLORS["amber"],
-    COLORS["red"],
-    COLORS["blue"],
-    COLORS["orange"],
+    "#FF4D00",
+    "#FFFFFF",
+    "#777777",
+    "#FF8A55",
+    "#BBBBBB",
+    "#000000",
 ]
 
 st.set_page_config(
@@ -64,198 +66,8 @@ st.set_page_config(
 
 
 def inject_css() -> None:
-    st.markdown(
-        f"""
-        <style>
-        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap');
-
-        :root {{
-            color-scheme: dark;
-        }}
-        html, body, [data-testid="stAppViewContainer"] {{
-            background:
-                radial-gradient(circle at 18% 0%, rgba(34, 211, 238, 0.12), transparent 32rem),
-                radial-gradient(circle at 85% 8%, rgba(167, 139, 250, 0.12), transparent 34rem),
-                linear-gradient(180deg, #070b14 0%, #0b1020 48%, #070b14 100%);
-            color: {COLORS['text']};
-            font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-        }}
-        [data-testid="stHeader"] {{ background: transparent; }}
-        [data-testid="stToolbar"] {{ right: 1rem; }}
-        .block-container {{
-            max-width: 1540px;
-            padding: 1.35rem 2.2rem 4rem;
-        }}
-        .hero {{
-            position: relative;
-            overflow: hidden;
-            padding: 1.5rem 1.65rem 1.35rem;
-            border: 1px solid {COLORS['border']};
-            border-radius: 28px;
-            background: linear-gradient(135deg, rgba(15,23,42,.88), rgba(15,23,42,.52));
-            box-shadow: 0 24px 80px rgba(0,0,0,.34), inset 0 1px 0 rgba(255,255,255,.04);
-            margin-bottom: 1rem;
-        }}
-        .hero:before {{
-            content: "";
-            position: absolute;
-            inset: -2px;
-            background: linear-gradient(110deg, transparent, rgba(34,211,238,.10), transparent 58%);
-            pointer-events: none;
-        }}
-        .eyebrow {{
-            color: {COLORS['cyan']};
-            font-size: .76rem;
-            letter-spacing: .18em;
-            text-transform: uppercase;
-            font-weight: 800;
-            margin-bottom: .35rem;
-        }}
-        .hero h1 {{
-            margin: 0;
-            font-size: clamp(2.1rem, 4.4vw, 4.5rem);
-            line-height: .96;
-            letter-spacing: -.055em;
-            font-weight: 850;
-        }}
-        .hero .gradient-text {{
-            background: linear-gradient(90deg, #e0f2fe, {COLORS['cyan']} 45%, {COLORS['violet']});
-            -webkit-background-clip: text;
-            background-clip: text;
-            color: transparent;
-        }}
-        .hero-sub {{
-            color: {COLORS['muted']};
-            max-width: 1020px;
-            margin-top: .75rem;
-            font-size: 1rem;
-            line-height: 1.55;
-        }}
-        .chip-row {{ display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 1rem; }}
-        .chip {{
-            display: inline-flex;
-            align-items: center;
-            gap: .38rem;
-            border: 1px solid {COLORS['border']};
-            border-radius: 999px;
-            padding: .34rem .68rem;
-            color: #cbd5e1;
-            background: rgba(15,23,42,.55);
-            font-size: .78rem;
-            font-weight: 650;
-        }}
-        .dot {{ width: .48rem; height: .48rem; border-radius: 99px; display: inline-block; }}
-        .warning-strip {{
-            border: 1px solid rgba(251,191,36,.28);
-            background: linear-gradient(90deg, rgba(251,191,36,.12), rgba(251,146,60,.055));
-            color: #fde68a;
-            border-radius: 18px;
-            padding: .82rem 1rem;
-            margin: .8rem 0 1.1rem;
-            font-size: .88rem;
-            line-height: 1.45;
-        }}
-        .metric-grid {{ display: grid; grid-template-columns: repeat(6, minmax(0,1fr)); gap: .78rem; margin: .9rem 0 1rem; }}
-        .metric-card {{
-            position: relative;
-            min-height: 118px;
-            padding: 1rem .95rem .9rem;
-            border: 1px solid {COLORS['border']};
-            border-radius: 22px;
-            background: linear-gradient(180deg, rgba(30,41,59,.64), rgba(15,23,42,.54));
-            box-shadow: inset 0 1px 0 rgba(255,255,255,.035), 0 16px 42px rgba(0,0,0,.20);
-        }}
-        .metric-card:after {{
-            content:"";
-            position:absolute;
-            top:0; left:1rem; right:1rem;
-            height:2px;
-            border-radius:99px;
-            background:linear-gradient(90deg, transparent, var(--accent, {COLORS['cyan']}), transparent);
-            opacity:.8;
-        }}
-        .metric-label {{ color:{COLORS['muted']}; font-size:.73rem; text-transform:uppercase; letter-spacing:.11em; font-weight:800; }}
-        .metric-value {{ font-family:"JetBrains Mono", monospace; font-size:1.65rem; font-weight:800; margin-top:.45rem; letter-spacing:-.04em; }}
-        .metric-note {{ color:{COLORS['muted']}; font-size:.76rem; margin-top:.35rem; line-height:1.35; }}
-        .panel {{
-            border: 1px solid {COLORS['border']};
-            border-radius: 24px;
-            padding: 1rem 1rem .65rem;
-            background: {COLORS['panel']};
-            box-shadow: 0 18px 55px rgba(0,0,0,.22), inset 0 1px 0 rgba(255,255,255,.035);
-            margin-bottom: 1rem;
-        }}
-        .panel-title {{
-            font-size: .9rem;
-            text-transform: uppercase;
-            letter-spacing: .12em;
-            color: #cbd5e1;
-            font-weight: 800;
-            margin-bottom: .25rem;
-        }}
-        .panel-sub {{ color: {COLORS['muted']}; font-size: .84rem; margin-bottom: .65rem; line-height:1.45; }}
-        .verdict {{
-            border: 1px solid rgba(251,113,133,.28);
-            background: linear-gradient(135deg, rgba(251,113,133,.14), rgba(167,139,250,.07));
-            border-radius: 24px;
-            padding: 1.05rem 1.15rem;
-            margin-bottom: 1rem;
-        }}
-        .verdict strong {{ color: #fecdd3; }}
-        .verdict p {{ color:#cbd5e1; margin:.4rem 0 0; line-height:1.55; }}
-        .small-note {{ color:{COLORS['muted']}; font-size:.8rem; line-height:1.5; }}
-        .reason-box {{
-            border-left: 3px solid {COLORS['cyan']};
-            background: rgba(34,211,238,.07);
-            border-radius: 14px;
-            padding:.8rem .9rem;
-            color:#dbeafe;
-            line-height:1.5;
-            margin:.6rem 0 .8rem;
-        }}
-        .stTabs [data-baseweb="tab-list"] {{
-            gap: .45rem;
-            padding: .35rem;
-            border: 1px solid {COLORS['border']};
-            border-radius: 999px;
-            background: rgba(15,23,42,.62);
-            margin-bottom: 1rem;
-            position: sticky;
-            top: .45rem;
-            z-index: 40;
-            backdrop-filter: blur(18px);
-            box-shadow: 0 14px 34px rgba(0,0,0,.24);
-        }}
-        .stTabs [data-baseweb="tab"] {{
-            height: 42px;
-            border-radius: 999px;
-            color: {COLORS['muted']};
-            font-weight: 750;
-            padding: 0 1.05rem;
-        }}
-        .stTabs [aria-selected="true"] {{
-            background: linear-gradient(90deg, rgba(34,211,238,.18), rgba(167,139,250,.16)) !important;
-            color: white !important;
-        }}
-        div[data-testid="stDataFrame"] {{
-            border: 1px solid {COLORS['border']};
-            border-radius: 18px;
-            overflow: hidden;
-        }}
-        div[data-testid="stSelectbox"] label, div[data-testid="stRadio"] label, div[data-testid="stSlider"] label {{
-            color: #cbd5e1 !important;
-            font-weight: 700;
-        }}
-        hr {{ border-color: {COLORS['border']}; }}
-        ::-webkit-scrollbar {{ width: 10px; height: 10px; }}
-        ::-webkit-scrollbar-track {{ background: #0b1020; }}
-        ::-webkit-scrollbar-thumb {{ background: #263247; border-radius: 99px; }}
-        @media (max-width: 1100px) {{ .metric-grid {{ grid-template-columns: repeat(3, 1fr); }} }}
-        @media (max-width: 680px) {{ .metric-grid {{ grid-template-columns: repeat(2, 1fr); }} .block-container {{ padding-left: 1rem; padding-right:1rem; }} }}
-        </style>
-        """,
-        unsafe_allow_html=True,
-    )
+    css_path = ROOT / "app" / "brutalist.css"
+    st.markdown(f"<style>{css_path.read_text(encoding='utf-8')}</style>", unsafe_allow_html=True)
 
 
 def esc(value: object) -> str:
@@ -318,8 +130,8 @@ def style_fig(fig: go.Figure, *, height: int = 430, legend: bool = True) -> go.F
         template="plotly_dark",
         height=height,
         paper_bgcolor="rgba(0,0,0,0)",
-        plot_bgcolor="rgba(15,23,42,0.24)",
-        font={"family": "Inter", "color": "#cbd5e1"},
+        plot_bgcolor="#050505",
+        font={"family": "Space Mono", "color": "#FFFFFF"},
         colorway=PLOTLY_COLORWAY,
         margin={"l": 48, "r": 28, "t": 54, "b": 44},
         legend={
@@ -334,8 +146,8 @@ def style_fig(fig: go.Figure, *, height: int = 430, legend: bool = True) -> go.F
         else {"visible": False},
         hoverlabel={"bgcolor": "#0f172a", "bordercolor": "#334155", "font": {"color": "#e2e8f0"}},
     )
-    fig.update_xaxes(gridcolor="rgba(148,163,184,.10)", zerolinecolor="rgba(148,163,184,.14)")
-    fig.update_yaxes(gridcolor="rgba(148,163,184,.10)", zerolinecolor="rgba(148,163,184,.14)")
+    fig.update_xaxes(gridcolor="rgba(255,255,255,.14)", zerolinecolor="rgba(255,255,255,.30)")
+    fig.update_yaxes(gridcolor="rgba(255,255,255,.14)", zerolinecolor="rgba(255,255,255,.30)")
     return fig
 
 
@@ -519,21 +331,43 @@ def hero() -> None:
     freeze = read_json_cached(str(RESULTS / "preregistration_freeze.json")) or {}
     generated = (eval_payload or {}).get("metadata", {}).get("generated_at", "—")
     hash_short = str(freeze.get("sha256", "unfrozen"))[:12]
+    scroll_text = "SCROLL DOWN • SCROLL DOWN • SCROLL DOWN • "
+    marquee_one = "EXPIRY-DAY FORENSICS • PUBLIC DATA • NO ATTRIBUTION • "
+    marquee_two = "BANKNIFTY • NIFTY • INTRADAY REVERSAL • MARKING THE CLOSE • "
     st.markdown(
         f"""
         <div class="hero">
-          <div class="eyebrow">Public-market surveillance research</div>
-          <h1>Expiry <span class="gradient-text">Sentinel</span></h1>
-          <div class="hero-sub">
-            Forensic visualization of whether expiry-day patterns alleged in SEBI's interim order leave measurable
-            footprints in public minute-level prices, volumes and derivatives data. The interface is deliberately
-            non-attributive: it ranks market patterns, never traders.
+          <div class="hero-core">
+            <div class="eyebrow">Public-market surveillance research</div>
+            <h1>Expiry<br/><span class="invert">Sentinel</span></h1>
+            <div class="hero-sub">
+              Forensic visualization of whether expiry-day patterns alleged in SEBI's interim order leave measurable
+              footprints in public minute-level prices, volumes and derivatives data. The interface is deliberately
+              non-attributive: it ranks market patterns, never traders.
+            </div>
+            <div class="chip-row">
+              <span class="chip"><span class="dot"></span>Tier-1 real data</span>
+              <span class="chip"><span class="dot"></span>103 primary expiry days</span>
+              <span class="chip"><span class="dot"></span>Freeze {esc(hash_short)}</span>
+              <span class="chip"><span class="dot"></span>Generated {esc(str(generated)[:19])}</span>
+            </div>
           </div>
-          <div class="chip-row">
-            <span class="chip"><span class="dot" style="background:{COLORS['green']}"></span>Tier-1 real data</span>
-            <span class="chip"><span class="dot" style="background:{COLORS['cyan']}"></span>103 primary expiry days</span>
-            <span class="chip"><span class="dot" style="background:{COLORS['violet']}"></span>Freeze {esc(hash_short)}</span>
-            <span class="chip"><span class="dot" style="background:{COLORS['amber']}"></span>Generated {esc(str(generated)[:19])}</span>
+          <div class="hero-meta">
+            <div class="meta-left">Based in public data<br/>Minute bars + bhavcopy<br/>Positive-unlabeled evaluation</div>
+            <div class="scroll-spinner" aria-hidden="true">
+              <svg viewBox="0 0 144 144">
+                <defs><path id="scrollCircle" d="M72,72 m-52,0 a52,52 0 1,1 104,0 a52,52 0 1,1 -104,0"/></defs>
+                <text><textPath href="#scrollCircle">{esc(scroll_text)}</textPath></text>
+              </svg>
+              <div class="scroll-arrow">↓</div>
+            </div>
+            <div class="meta-right">Expiry-day footprint lab<br/>BANKNIFTY / NIFTY<br/>Patterns, never traders</div>
+          </div>
+        </div>
+        <div class="marquee-section" aria-hidden="true">
+          <div class="marquee-inner">
+            <div class="marquee-row one"><span>{esc(marquee_one * 3)}</span><span>{esc(marquee_one * 3)}</span></div>
+            <div class="marquee-row two"><span>{esc(marquee_two * 3)}</span><span>{esc(marquee_two * 3)}</span></div>
           </div>
         </div>
         <div class="warning-strip"><strong>Research limitation:</strong> {esc(BANNER)}</div>
@@ -571,6 +405,22 @@ def overview_tab(eval_payload: dict[str, Any] | None, holdout: dict[str, Any] | 
         """,
         unsafe_allow_html=True,
     )
+
+    modules = [
+        ("01", "Transparent scorecard", ["Frozen thresholds", "Strategy A+B", "Interpretable"]),
+        ("02", "Robust anomaly rank", ["MCD distance", "Positive direction", "No labels"]),
+        ("03", "PU classification", ["Prior sensitivity", "8-feature cap", "Leave-one-label-out"]),
+        ("04", "Validity engine", ["Placebos", "Confounds", "Injection power"]),
+    ]
+    service_html = "".join(
+        '<div class="service-item">'
+        f'<div class="service-index">{num}</div>'
+        f'<div><div class="service-title">{esc(title)}</div><div class="service-tags">'
+        + "".join(f'<span class="service-tag">{esc(tag)}</span>' for tag in tags)
+        + '</div></div><div class="service-arrow">↗</div></div>'
+        for num, title, tags in modules
+    )
+    st.markdown(f'<div class="service-list">{service_html}</div>', unsafe_allow_html=True)
 
     left, right = st.columns([1.15, 0.85], gap="large")
     detectors = detector_rows(eval_payload)
@@ -625,7 +475,7 @@ def overview_tab(eval_payload: dict[str, Any] | None, holdout: dict[str, Any] | 
             y="scorecard_A_rank_pct",
             color="label_status",
             symbol="label_status",
-            color_discrete_map={"intraday": COLORS["cyan"], "marking_close": COLORS["violet"], "unlabeled": "rgba(148,163,184,.58)"},
+            color_discrete_map={"intraday": COLORS["cyan"], "marking_close": COLORS["violet"], "unlabeled": "rgba(119,119,119,.72)"},
             hover_data=["scorecard_A_score", "scorecard_A_top_features", "index_day_return", "india_vix_level"],
             opacity=0.88,
         )
@@ -665,7 +515,7 @@ def expiry_tab() -> None:
         color="label_status",
         symbol="label_status",
         size=rank_col if rank_col in scored.columns else None,
-        color_discrete_map={"intraday": COLORS["cyan"], "marking_close": COLORS["violet"], "unlabeled": "rgba(148,163,184,.52)"},
+        color_discrete_map={"intraday": COLORS["cyan"], "marking_close": COLORS["violet"], "unlabeled": "rgba(119,119,119,.68)"},
         hover_data=["date", score_col, rank_col, "control_expiry_type", "index_day_return"],
     )
     fig.update_yaxes(title=selected_label)
@@ -683,7 +533,7 @@ def expiry_tab() -> None:
             fig = px.imshow(
                 heat,
                 aspect="auto",
-                color_continuous_scale="RdBu_r",
+                color_continuous_scale=[[0.0,"#FFFFFF"],[0.5,"#111111"],[1.0,"#FF4D00"]],
                 zmin=-4,
                 zmax=4,
                 labels={"color": "z"},
@@ -702,7 +552,7 @@ def expiry_tab() -> None:
             marginal="box",
             barmode="overlay",
             opacity=0.68,
-            color_discrete_map={"intraday": COLORS["cyan"], "marking_close": COLORS["violet"], "unlabeled": "#64748b"},
+            color_discrete_map={"intraday": COLORS["cyan"], "marking_close": COLORS["violet"], "unlabeled": "#777777"},
         )
         style_fig(fig, height=430)
         plot(fig, 430, alt="Labeled and unlabeled expiry-day score distributions overlap substantially.")
@@ -857,7 +707,7 @@ def day_tab() -> None:
                 fig = px.imshow(
                     heat,
                     aspect="auto",
-                    color_continuous_scale="turbo",
+                    color_continuous_scale=[[0.0,"#111111"],[0.65,"#FF4D00"],[1.0,"#FFFFFF"]],
                     labels={"color": "share of symbol day turnover"},
                 )
                 style_fig(fig, height=max(420, 22 * len(heat)), legend=False)
@@ -888,7 +738,7 @@ def day_tab() -> None:
                 y="symbol",
                 orientation="h",
                 color="estimated weight",
-                color_continuous_scale="viridis",
+                color_continuous_scale=[[0.0,"#111111"],[0.65,"#FF4D00"],[1.0,"#FFFFFF"]],
             )
             style_fig(fig, height=max(420, 22 * len(fp)), legend=False)
             plot(fig, max(420, 22 * len(fp)), alt="Pre-changepoint turnover is concentrated in the heaviest index constituents.")
@@ -950,7 +800,7 @@ def evaluation_tab(eval_payload: dict[str, Any] | None) -> None:
                 x=rank_col,
                 y="date_label",
                 color=rank_col,
-                color_continuous_scale="turbo",
+                color_continuous_scale=[[0.0,"#111111"],[0.65,"#FF4D00"],[1.0,"#FFFFFF"]],
                 hover_data=[score_col],
             )
             fig.update_traces(marker={"size": 12, "line": {"width": 0.8, "color": "rgba(255,255,255,.45)"}})
@@ -1053,7 +903,7 @@ def qa_tab(qa: dict[str, Any] | None) -> None:
         zcomp = feature.get("z_completeness", {}) if isinstance(feature.get("z_completeness"), dict) else {}
         if zcomp:
             zdf = pd.DataFrame({"feature": list(zcomp), "completeness": [float(v) for v in zcomp.values()]}).sort_values("completeness")
-            fig = px.bar(zdf, x="completeness", y="feature", orientation="h", color="completeness", color_continuous_scale="viridis")
+            fig = px.bar(zdf, x="completeness", y="feature", orientation="h", color="completeness", color_continuous_scale=[[0.0,"#111111"],[0.65,"#FF4D00"],[1.0,"#FFFFFF"]])
             fig.update_xaxes(range=[0, 1.02])
             style_fig(fig, height=430, legend=False)
             plot(fig, 430, alt="Most feature z-scores are complete, while strike-crossing coverage is much sparser.")
@@ -1162,9 +1012,16 @@ def main() -> None:
             methods_tab(holdout)
 
     st.markdown(
-        '<div class="small-note" style="margin-top:1.5rem;text-align:center">'
-        "Expiry Sentinel · non-attributive public-data surveillance research · no trading signals or investment advice"
-        "</div>",
+        """
+        <div class="brutal-footer">
+          <h2>Explore<br/>The Evidence</h2>
+          <div class="mega-button">Patterns · Never Traders</div>
+          <div class="footer-meta">
+            <span>Expiry Sentinel · Public-data research</span>
+            <span>No trading signals · No investment advice</span>
+          </div>
+        </div>
+        """,
         unsafe_allow_html=True,
     )
 

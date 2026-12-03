@@ -1,60 +1,58 @@
-# Expiry Sentinel visual theme: locked dark forensic-analytics appearance.
+# Expiry Sentinel visual theme: Kinetic Orange brutalist interface.
 
 [theme]
 base = "dark"
 showWidgetBorder = true
-showSidebarBorder = true
-baseRadius = "10px"
+showSidebarBorder = false
+baseRadius = "0px"
 buttonRadius = "999px"
 font = "'Inter':https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
-headingFont = "'Inter':https://fonts.googleapis.com/css2?family=Inter:wght@700;800&display=swap"
-codeFont = "'JetBrains Mono':https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&display=swap"
+headingFont = "'Archivo Black':https://fonts.googleapis.com/css2?family=Archivo+Black&display=swap"
+codeFont = "'Space Mono':https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap"
 baseFontSize = 14
 baseFontWeight = 400
 codeFontSize = "13px"
 linkUnderline = false
 paddingTop = "0.6rem"
 paddingBottom = "3rem"
-primaryColor = "#22D3EE"
-backgroundColor = "#070B14"
-secondaryBackgroundColor = "#111827"
-codeBackgroundColor = "#162033"
-textColor = "#E5EDF8"
-linkColor = "#67E8F9"
-borderColor = "#263247"
-codeTextColor = "#CBD5E1"
-greenColor = "#34D399"
-redColor = "#FB7185"
-yellowColor = "#FBBF24"
-orangeColor = "#FB923C"
-blueColor = "#60A5FA"
-violetColor = "#A78BFA"
-grayColor = "#94A3B8"
+primaryColor = "#FF4D00"
+backgroundColor = "#FF4D00"
+secondaryBackgroundColor = "#000000"
+codeBackgroundColor = "#000000"
+textColor = "#000000"
+linkColor = "#000000"
+borderColor = "#000000"
+codeTextColor = "#FFFFFF"
+greenColor = "#FF4D00"
+redColor = "#FFFFFF"
+yellowColor = "#FF4D00"
+orangeColor = "#FF4D00"
+blueColor = "#FFFFFF"
+violetColor = "#FFFFFF"
+grayColor = "#777777"
 chartCategoricalColors = [
-    "#22D3EE",
-    "#A78BFA",
-    "#34D399",
-    "#FBBF24",
-    "#FB7185",
-    "#60A5FA",
-    "#FB923C",
-    "#94A3B8",
+    "#FF4D00",
+    "#FFFFFF",
+    "#777777",
+    "#FF8A55",
+    "#BBBBBB",
+    "#000000",
 ]
 chartSequentialColors = [
-    "#082F49",
-    "#0C4A6E",
-    "#075985",
-    "#0369A1",
-    "#0284C7",
-    "#0EA5E9",
-    "#38BDF8",
-    "#7DD3FC",
-    "#BAE6FD",
-    "#E0F2FE",
+    "#000000",
+    "#2A0B00",
+    "#541600",
+    "#7E2100",
+    "#A82C00",
+    "#D23700",
+    "#FF4D00",
+    "#FF7038",
+    "#FF9470",
+    "#FFFFFF",
 ]
-dataframeBorderColor = "#263247"
-dataframeHeaderBackgroundColor = "#111827"
-dataframeHeaderTextColor = "#F8FAFC"
+dataframeBorderColor = "#000000"
+dataframeHeaderBackgroundColor = "#000000"
+dataframeHeaderTextColor = "#FFFFFF"
 
 [server]
 runOnSave = true
