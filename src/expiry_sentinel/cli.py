@@ -3,28 +3,30 @@
 from __future__ import annotations
 
 import json
+import os
 from datetime import date
+from pathlib import Path
 
 import polars as pl
 import typer
 
 from expiry_sentinel.config import get_settings
-from expiry_sentinel.evaluate.run import evaluate_index, run_nifty_may2025_holdout
-from expiry_sentinel.features.pipeline import compute_feature_table, write_feature_table
+from expiry_sentinel.evaluate.run import (
+    evaluate_index,
+    load_feature_table,
+    run_nifty_may2025_holdout,
+)
 from expiry_sentinel.ingest.orchestrate import ingest_index_universe
 from expiry_sentinel.report.build import build_report
-from expiry_sentinel.simulate.inject import power_curve
-from expiry_sentinel.storage import atomic_write_json
+from expiry_sentinel.reproduce import build_features, reproduce_all
+from expiry_sentinel.simulate.inject import run_injection
 
 app = typer.Typer(
     name="sentinel",
-    help="Public-data expiry-day pattern surveillance research. Outputs never attribute trading to any party.",
+    help="Public-data expiry-day pattern research. Outputs never attribute trading to any party.",
     no_args_is_help=True,
 )
-
-
-def _parse_date(value: str) -> date:
-    return date.fromisoformat(value)
+WORKERS = typer.Option(max(1, min(4, (os.cpu_count() or 2) // 2)), "--workers", min=1)
 
 
 def _echo_json(payload: object) -> None:
@@ -36,241 +38,121 @@ def ingest(
     index: str = typer.Option(..., "--index", help="BANKNIFTY or NIFTY"),
     from_date: str = typer.Option(..., "--from", help="YYYY-MM-DD"),
     to_date: str = typer.Option(..., "--to", help="YYYY-MM-DD"),
-    tier: int = typer.Option(1, "--tier", min=1, max=3),
     refresh: bool = typer.Option(False, "--refresh"),
     skip_bhavcopy: bool = typer.Option(False, "--skip-bhavcopy"),
+    missing_only: bool = typer.Option(False, "--missing-only", help="Skip symbols already stored for this range."),
 ) -> None:
-    """Ingest public market data into cached hive-partitioned parquet."""
+    """Download market data into local parquet files (about one request per second)."""
 
-    settings = get_settings()
-    stats = ingest_index_universe(
-        index.upper(),
-        _parse_date(from_date),
-        _parse_date(to_date),
-        tier=tier,
-        settings=settings,
-        refresh=refresh,
-        include_bhavcopy=not skip_bhavcopy,
-        log=lambda msg: typer.echo(msg),
+    _echo_json(
+        ingest_index_universe(
+            index.upper(),
+            date.fromisoformat(from_date),
+            date.fromisoformat(to_date),
+            settings=get_settings(),
+            refresh=refresh,
+            include_bhavcopy=not skip_bhavcopy,
+            missing_only=missing_only,
+            log=lambda msg: typer.echo(msg),
+        )
     )
-    _echo_json(stats)
 
 
 @app.command()
-def features(
-    index: str = typer.Option(..., "--index"),
-    from_date: str = typer.Option("2022-01-01", "--from"),
-    to_date: str = typer.Option("2026-11-30", "--to"),
-    baseline_window: int = typer.Option(20, "--baseline-window"),
-) -> None:
-    """Build the merged Strategy A/B feature table."""
+def features(index: str = typer.Option(..., "--index"), workers: int = WORKERS) -> None:
+    """Rebuild one index's feature table for the study period from local raw data."""
 
-    df = compute_feature_table(
-        index.upper(),
-        _parse_date(from_date),
-        _parse_date(to_date),
-        settings=get_settings(),
-        baseline_window=baseline_window,
-    )
-    path = write_feature_table(df, index.upper(), settings=get_settings())
-    _echo_json({"rows": df.height, "path": str(path) if path else None})
-
-
-@app.command()
-def score(
-    index: str = typer.Option(..., "--index"),
-    detector: str = typer.Option(..., "--detector", help="scorecard, anomaly, or pu"),
-    tier: int = typer.Option(1, "--tier"),
-) -> None:
-    """Score feature rows with one detector and write a parquet artifact."""
-
-    settings = get_settings()
-    path = settings.feature_dir / f"index={index.upper()}" / "features.parquet"
-    if not path.exists():
-        raise typer.BadParameter(f"missing feature table {path}")
-    df = pl.read_parquet(path)
-    if detector == "scorecard":
-        from expiry_sentinel.detect.scorecard import scorecard_scores
-
-        out = scorecard_scores(df, tier=tier)
-    elif detector == "anomaly":
-        from expiry_sentinel.detect.anomaly import anomaly_scores
-
-        out = anomaly_scores(df, tier=tier)
-    elif detector == "pu":
-        from expiry_sentinel.detect.pu import pu_scores
-        from expiry_sentinel.evaluate.run import load_labels
-
-        labels = load_labels(settings)
-        label_dates = labels.filter(pl.col("index").eq(index.upper())).get_column("date").to_list()
-        out_a = pu_scores(df, label_dates, strategy="A", tier=tier)
-        out_b = pu_scores(df, label_dates, strategy="B", tier=tier)
-        out = out_a.join(out_b, on=["date", "index"], how="full", coalesce=True)
-    else:
-        raise typer.BadParameter("detector must be scorecard, anomaly or pu")
-    settings.results_dir.mkdir(exist_ok=True)
-    target = settings.results_dir / f"{index.lower()}_{detector}_scores.parquet"
-    out.write_parquet(target)
-    _echo_json({"rows": out.height, "path": str(target)})
+    _echo_json({"rows": build_features(index.upper(), get_settings(), workers=workers)})
 
 
 @app.command()
 def evaluate(
     index: str = typer.Option("BANKNIFTY", "--index"),
-    tier: int = typer.Option(1, "--tier"),
-    freeze_check: bool = typer.Option(False, "--freeze-check"),
-    n_permutations: int = typer.Option(10_000, "--n-permutations"),
-    n_bootstrap: int = typer.Option(10_000, "--n-bootstrap"),
-    holdout: bool = typer.Option(False, "--holdout", help="Score only the frozen May-2025 holdout window."),
+    freeze_check: bool = typer.Option(True, "--freeze-check/--no-freeze-check"),
 ) -> None:
-    """Run the frozen ranking evaluation."""
+    """Run the pre-registered evaluation and the exploratory analyses from the feature table."""
 
-    from datetime import date as date_type
-
-    kwargs: dict[str, object] = {}
-    if holdout:
-        kwargs = {
-            "start": date_type(2025, 5, 1),
-            "end": date_type(2025, 5, 31),
-            "output_name": f"tier{tier}_{index.lower()}_holdout_may2025.json",
-        }
-    payload = evaluate_index(
-        index.upper(),
-        settings=get_settings(),
-        tier=tier,
-        freeze_check=freeze_check,
-        n_permutations=n_permutations,
-        n_bootstrap=n_bootstrap,
-        **kwargs,  # type: ignore[arg-type]
-    )
-    detectors = payload.get("detectors", {})
-    _echo_json({"detectors": len(detectors) if isinstance(detectors, dict) else 0, "population": payload["population"]})
-
-
-@app.command()
-def inject(
-    strategy: str = typer.Option(..., "--strategy", help="A or B"),
-    q: float = typer.Option(0.10, "--q"),
-    n: int = typer.Option(200, "--n"),
-) -> None:
-    """Run label-independent synthetic injection power analysis."""
-
-    if strategy.upper() not in {"A", "B"}:
-        raise typer.BadParameter("strategy must be A or B")
-    rows = power_curve(strategy=strategy.upper(), q_values=(q,), n=n)  # type: ignore[arg-type]
-    settings = get_settings()
-    settings.results_dir.mkdir(exist_ok=True)
-    path = settings.results_dir / f"injection_{strategy.upper()}_q{str(q).replace('.', '_')}.json"
-    atomic_write_json(path, {"rows": rows, "semantics": "feature-level power; no attribution"})
-    _echo_json({"rows": rows, "path": str(path)})
-
-
-@app.command()
-def sensitivity(
-    index: str = typer.Option("BANKNIFTY", "--index"),
-    windows: str = typer.Option("10,20,40", "--windows"),
-    n_permutations: int = typer.Option(2_000, "--n-permutations"),
-    changepoint: bool = typer.Option(True, "--changepoint/--no-changepoint"),
-) -> None:
-    """Run the pre-registered baseline and changepoint sensitivity grids."""
-
-    from expiry_sentinel.evaluate.sensitivity import (
-        baseline_window_sensitivity,
-        changepoint_window_sensitivity,
-    )
-
-    parsed = tuple(int(x.strip()) for x in windows.split(",") if x.strip())
-    payload = baseline_window_sensitivity(
-        index.upper(), settings=get_settings(), windows=parsed, n_permutations=n_permutations
-    )
-    artifacts = [f"results/sensitivity_{index.lower()}_baselines.json"]
-    baseline_rows = payload.get("rows", [])
-    row_count = len(baseline_rows) if isinstance(baseline_rows, list) else 0
-    if changepoint:
-        cp_payload = changepoint_window_sensitivity(
-            index.upper(), settings=get_settings(), n_permutations=n_permutations
-        )
-        artifacts.append(f"results/sensitivity_{index.lower()}_changepoint.json")
-        cp_rows = cp_payload.get("rows", [])
-        row_count += len(cp_rows) if isinstance(cp_rows, list) else 0
-    _echo_json({"rows": row_count, "artifacts": artifacts})
-
-
-@app.command()
-def qa(
-    index: str = typer.Option("BANKNIFTY", "--index"),
-) -> None:
-    """Write a data-quality report for cached minute bars and features."""
-
-    from expiry_sentinel.evaluate.qa import write_qa_report
-
-    path = write_qa_report(get_settings(), index=index.upper())
-    typer.echo(str(path))
+    payload = evaluate_index(index.upper(), settings=get_settings(), freeze_check=freeze_check)
+    _echo_json(payload["population"])
 
 
 @app.command()
 def holdout() -> None:
-    """Score the frozen NIFTY May 2025 out-of-index/out-of-time holdout once."""
+    """Score the May 2025 NIFTY expiries with the fixed scorecard."""
 
-    payload = run_nifty_may2025_holdout(get_settings())
-    typer.echo(str(get_settings().results_dir / "holdout_nifty_may2025.json"))
-    _echo_json(payload.get("scorecard_marking_close"))
+    _echo_json(run_nifty_may2025_holdout(get_settings())["scorecard_marking_close"])
+
+
+@app.command()
+def inject(index: str = typer.Option("BANKNIFTY", "--index"), workers: int = WORKERS) -> None:
+    """Measure detection power by adding synthetic footprints to real expiry days (needs raw data)."""
+
+    payload = run_injection(index, settings=get_settings(), workers=workers)
+    _echo_json({"rows": len(payload["rows"])})  # type: ignore[arg-type]
+
+
+@app.command()
+def sensitivity(index: str = typer.Option("BANKNIFTY", "--index")) -> None:
+    """Re-run the rank evaluation under other parameter choices."""
+
+    from expiry_sentinel.evaluate.sensitivity import run_sensitivity
+
+    payload = run_sensitivity(index, settings=get_settings())
+    _echo_json({"rows": len(payload["rows"])})  # type: ignore[arg-type]
+
+
+@app.command()
+def qa() -> None:
+    """Write a data-quality report for the local raw data and feature tables (needs raw data)."""
+
+    from expiry_sentinel.evaluate.qa import write_qa_report
+
+    typer.echo(str(write_qa_report(get_settings())))
 
 
 @app.command()
 def report() -> None:
-    """Generate docs/REPORT.md from machine-generated artifacts."""
+    """Regenerate docs/REPORT.md and its figures from the results files."""
 
-    path = build_report(get_settings())
-    typer.echo(str(path))
+    typer.echo(str(build_report(get_settings())))
+
+
+@app.command()
+def reproduce(
+    from_features: bool = typer.Option(
+        False, "--from-features", help="Skip steps that need raw data; use the committed feature tables."
+    ),
+    workers: int = WORKERS,
+) -> None:
+    """Reproduce every result, figure and report in one run."""
+
+    reproduce_all(get_settings(), from_features=from_features, workers=workers, log=lambda m: typer.echo(m))
+
+
+@app.command()
+def demo(
+    out: str = typer.Option("demo_output", "--out", help="Folder for the synthetic project."),
+    workers: int = WORKERS,
+) -> None:
+    """Run the whole pipeline on SYNTHETIC data with planted footprints. No downloads needed."""
+
+    from expiry_sentinel.simulate.demo import run_demo
+
+    _echo_json(run_demo(Path(out), repo_root=get_settings().project_root, workers=workers))
 
 
 @app.command()
 def day(
     day: str = typer.Argument(..., help="YYYY-MM-DD"),
-    index: str = typer.Option(..., "--index"),
+    index: str = typer.Option("BANKNIFTY", "--index"),
 ) -> None:
-    """Print a one-day non-attributive feature explanation."""
+    """Print one day's feature z-scores. A high value is a market pattern, not an accusation."""
 
-    settings = get_settings()
-    target = _parse_date(day)
-    path = settings.feature_dir / f"index={index.upper()}" / "features.parquet"
-    if not path.exists():
-        raise typer.BadParameter(f"missing feature table {path}")
-    df = pl.read_parquet(path).filter(pl.col("date").eq(target))
+    df = load_feature_table(get_settings(), index).filter(pl.col("date") == date.fromisoformat(day))
     if df.height == 0:
-        raise typer.BadParameter(f"no feature row for {target} {index}")
+        raise typer.BadParameter(f"no feature row for {day} {index}")
     row = df.row(0, named=True)
-    interesting = {
-        key: row.get(key)
-        for key in [
-            "date",
-            "index",
-            "day_type",
-            "changepoint_time",
-            "changepoint_pre_residual",
-            "changepoint_post_residual",
-            "A1_z",
-            "A2_z",
-            "A3_z",
-            "A4_z",
-            "A5_z",
-            "A8_z",
-            "B1_60_z",
-            "B1_30_z",
-            "B2_z",
-            "B3_z",
-            "B4_z",
-            "B5_z",
-            "B7_z",
-        ]
-        if key in row
-    }
-    typer.echo(
-        "Public-data pattern summary only; alleged means alleged, and this output never attributes "
-        "trading to any person or entity."
-    )
-    _echo_json(interesting)
+    _echo_json({k: v for k, v in row.items() if k in {"date", "index", "day_type", "changepoint_time"} or k.endswith("_z")})
 
 
 def main() -> None:
