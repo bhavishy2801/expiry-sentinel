@@ -17,7 +17,6 @@ from expiry_sentinel.features.blocks import (
 from expiry_sentinel.features.types import DayFeatureInputs
 
 TIER1_B_FEATURES = ["B1_60", "B1_30", "B2", "B3", "B4", "B5", "B7"]
-TIER2_B_FEATURES = ["B6"]
 
 
 def _sum_window(values: np.ndarray, mask: np.ndarray) -> float:
@@ -112,7 +111,6 @@ def compute_strategy_b_raw(inputs: DayFeatureInputs) -> dict[str, object]:
         "B3": b3,
         "B4": b4,
         "B5": b5,
-        "B6": None,
         "B7": b7,
         "close_move_residual_60": sum60,
         "level_1430": level_1430,

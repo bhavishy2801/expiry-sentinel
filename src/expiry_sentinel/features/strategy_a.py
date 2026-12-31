@@ -20,7 +20,6 @@ from expiry_sentinel.features.blocks import (
 from expiry_sentinel.features.types import DayFeatureInputs
 
 TIER1_A_FEATURES = ["A1", "A2", "A3", "A4", "A5", "A8"]
-TIER2_A_FEATURES = ["A6", "A7"]
 
 
 def compute_strategy_a_raw(
@@ -95,8 +94,6 @@ def compute_strategy_a_raw(
         "A3": None,
         "A4": a4,
         "A5": a5,
-        "A6": None,
-        "A7": None,
         "A8": a8,
         "changepoint_time": cp.time.time().isoformat(),
         "changepoint_pre_residual": cp.pre_residual,
@@ -162,7 +159,9 @@ def finalize_a3(
     if baseline.ndim != 2 or baseline.shape[1] != current.size:
         return None
     with np.errstate(invalid="ignore"):
-        medians = np.nanmedian(baseline, axis=0)
+        observed = np.isfinite(baseline).any(axis=0)
+        medians = np.full(baseline.shape[1], np.nan)
+        medians[observed] = np.nanmedian(baseline[:, observed], axis=0)
     valid = np.isfinite(current) & np.isfinite(w) & np.isfinite(medians)
     if not valid.any():
         return None

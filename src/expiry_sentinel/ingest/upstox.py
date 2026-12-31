@@ -1,8 +1,7 @@
 """Cached, rate-limited Upstox historical candle client.
 
-Tier 1 uses public historical candles for active equity and index instruments. Tier-2 expired
-contracts require `UPSTOX_TOKEN` and the appropriate paid Upstox access; that path is isolated so the
-project remains fully functional at Tier 1.
+Uses the public historical candles for active equity and index instruments. Upstox's API usage policy
+does not allow redistribution, so nothing derived from single minutes leaves the local machine.
 """
 
 from __future__ import annotations
@@ -14,7 +13,7 @@ import threading
 import time
 import urllib.parse
 from dataclasses import dataclass
-from datetime import UTC, date, datetime, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -76,8 +75,6 @@ class UpstoxClient:
         if self.settings is None:
             self.settings = get_settings()
         headers = {"Accept": "application/json", "User-Agent": "expiry-sentinel/0.1"}
-        if self.settings.upstox_token:
-            headers["Authorization"] = f"Bearer {self.settings.upstox_token}"
         self._client = httpx.Client(
             timeout=self.settings.http_timeout_seconds,
             headers=headers,
@@ -115,7 +112,7 @@ class UpstoxClient:
         path = self._cache_path(url)
         if self.settings.cache_enabled and path.exists() and not refresh:
             with gzip.open(path, "rt", encoding="utf-8") as fh:
-                return json.load(fh), str(path)
+                return json.load(fh), url
         payload = self._get_network(url)
         path.parent.mkdir(parents=True, exist_ok=True)
         with gzip.open(path, "wt", encoding="utf-8") as fh:
@@ -171,7 +168,6 @@ class UpstoxClient:
         cache = self.cache_root / "instruments" / "NSE.json.gz"
         if cache.exists() and not refresh and self.settings.cache_enabled:
             payload = cache.read_bytes()
-            source: str = str(cache)
         else:
             self._limiter.wait()
             response = self._client.get(INSTRUMENT_MASTER_URL)
@@ -179,36 +175,8 @@ class UpstoxClient:
             payload = response.content
             cache.parent.mkdir(parents=True, exist_ok=True)
             cache.write_bytes(payload)
-            source = INSTRUMENT_MASTER_URL
         records = json.loads(gzip.decompress(payload).decode("utf-8"))
-        return pl.DataFrame(records, infer_schema_length=1000), source
-
-    def expired_minute_candles(
-        self,
-        instrument_key: str,
-        from_date: date,
-        to_date: date,
-    ) -> pl.DataFrame:
-        """Tier-2 expired-instrument candles.
-
-        Upstox documents this family of endpoints separately from active historical candles and access
-        depends on token/plan entitlements. The exact endpoint has changed across API versions; this
-        implementation uses the v2 expired historical-candle path and raises a clear error if access is
-        unavailable. Tier-1 project operation never calls this function.
-        """
-
-        if not self.settings or not self.settings.upstox_token:
-            raise PermissionError("UPSTOX_TOKEN is required for expired-instrument candles")
-        key = urllib.parse.quote(instrument_key, safe="")
-        url = (
-            f"{UPSTOX_BASE}/v2/expired-instruments/historical-candle/{key}/minutes/1/"
-            f"{to_date.isoformat()}/{from_date.isoformat()}"
-        )
-        payload, _ = self.get_json(url)
-        if payload.get("status") != "success":
-            raise RuntimeError(f"expired-candle request failed: {payload}")
-        return candles_to_frame(payload.get("data", {}).get("candles", []), instrument_key=instrument_key)
-
+        return pl.DataFrame(records, infer_schema_length=1000), INSTRUMENT_MASTER_URL
 
 def empty_candle_frame() -> pl.DataFrame:
     return pl.DataFrame(
@@ -316,19 +284,3 @@ def ingest_minute_candles(
         source_url=sources[0] if sources else "cache",
     )
     return sum(pl.scan_parquet(p).select(pl.len()).collect().item() for p in paths)
-
-
-def chunk_months(start: date, end: date) -> list[tuple[date, date]]:
-    """Inclusive calendar chunks no longer than one month, useful for progress reporting."""
-
-    chunks: list[tuple[date, date]] = []
-    cur = start
-    while cur <= end:
-        nxt = min(end, cur + timedelta(days=30))
-        chunks.append((cur, nxt))
-        cur = nxt + timedelta(days=1)
-    return chunks
-
-
-def utc_now_iso() -> str:
-    return datetime.now(UTC).isoformat()

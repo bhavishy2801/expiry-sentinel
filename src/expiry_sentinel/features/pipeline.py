@@ -1,19 +1,34 @@
-"""End-to-end feature-table construction from local Tier-1 data."""
+"""End-to-end feature-table construction from local public data.
+
+Raw per-day features depend only on that day, the trailing 20 trading days and the declared next-day
+window. They can therefore be computed in independent date chunks (`workers`), after which A3 and the
+trailing z-scores are added in one chronological pass.
+"""
 
 from __future__ import annotations
 
 import math
 from collections import defaultdict
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator, Mapping
+from concurrent.futures import ProcessPoolExecutor
+from dataclasses import dataclass
 from datetime import date, time, timedelta
+from itertools import pairwise
 from pathlib import Path
 from typing import cast
 
 import numpy as np
 import polars as pl
 
-from expiry_sentinel.calendar import trading_days_from_bars
-from expiry_sentinel.clean.bars import BarMatrix, close_returns, matrix_from_bars, qa_bars
+from expiry_sentinel.clean.bars import (
+    N_SESSION_MINUTES,
+    SESSION_END_BAR_OPEN,
+    SESSION_START,
+    BarMatrix,
+    close_returns,
+    matrix_from_bars,
+    qa_bars,
+)
 from expiry_sentinel.config import Settings, get_settings, index_config
 from expiry_sentinel.features.blocks import (
     add_baseline_zscores,
@@ -29,12 +44,19 @@ from expiry_sentinel.features.strategy_a import (
 )
 from expiry_sentinel.features.strategy_b import TIER1_B_FEATURES, compute_strategy_b_raw
 from expiry_sentinel.features.types import DayFeatureInputs
-from expiry_sentinel.ingest.bhavcopy import extract_index_expiry_days
+from expiry_sentinel.ingest.bhavcopy import expiry_type_by_chain, extract_index_expiry_days
 from expiry_sentinel.ingest.index_meta import members_on, rebalance_dates, union_members
 from expiry_sentinel.ingest.local import load_bhavcopy, load_minute_bars
 from expiry_sentinel.storage import record_manifest, write_parquet_partition
 
 ALL_TIER1_FEATURES = TIER1_A_FEATURES + TIER1_B_FEATURES
+# Covers 20 trading days plus holidays before the first requested day.
+LOOKBACK_CALENDAR_DAYS = 50
+MINUTE_0930 = 15
+MIN_REGULAR_SESSION_BARS = N_SESSION_MINUTES // 2
+# Strategy-A quantities that move with the changepoint and so are recomputed for each search window.
+CHANGEPOINT_DEPENDENT = ("A1", "A2", "A4", "A5", "pre_turnover_by_symbol")
+ChangepointWindows = Mapping[str, tuple[time, time]]
 
 
 class BarCache:
@@ -44,7 +66,6 @@ class BarCache:
         self._cash_parts, self._cash_empty = self._partition_bars(cash_bars)
         self._index_parts, self._index_empty = self._partition_bars(index_bars)
         self._matrix_cache: dict[tuple[str, date, tuple[str, ...]], BarMatrix] = {}
-        self._weight_warm_start: dict[tuple[tuple[str, ...], str], np.ndarray] = {}
 
     @staticmethod
     def _partition_bars(df: pl.DataFrame) -> tuple[dict[date, pl.DataFrame], pl.DataFrame]:
@@ -106,7 +127,7 @@ def estimate_weights_for_day(
     *,
     lookback_days: int = 20,
 ) -> tuple[np.ndarray, bool, float]:
-    """Estimate point-in-time weights from trailing one-minute returns."""
+    """Estimate point-in-time weights from trailing five-minute returns."""
 
     try:
         pos = trading_days.index(day)
@@ -120,11 +141,8 @@ def estimate_weights_for_day(
     finite_counts = np.zeros(len(symbols), dtype=float)
     total_rows = 0
     for hist in trailing:
-        try:
-            cm = cache.matrix("cash", hist, symbols)
-            im = cache.index_matrix(hist, index_symbol)
-        except Exception:
-            continue
+        cm = cache.matrix("cash", hist, symbols)
+        im = cache.index_matrix(hist, index_symbol)
         finite_counts += np.isfinite(cm.close).sum(axis=0)
         total_rows += cm.close.shape[0]
         x = close_returns(cm.close)
@@ -141,18 +159,12 @@ def estimate_weights_for_day(
     keep = availability >= 0.20
     if not np.any(keep):
         return np.full(len(symbols), 1.0 / len(symbols)), True, 0.0
-    warm_key = (tuple(symbols), index_symbol)
-    full_warm = cache._weight_warm_start.get(warm_key)
-    subset_warm = full_warm[keep] if full_warm is not None and full_warm.shape == (len(symbols),) else None
-    if subset_warm is not None and subset_warm.sum() > 0:
-        subset_warm = subset_warm / float(subset_warm.sum())
-    estimate = constrained_weight_estimate(x_all[:, keep], y_all, initial_weights=subset_warm)
+    estimate = constrained_weight_estimate(x_all[:, keep], y_all)
     weights = np.zeros(len(symbols), dtype=float)
     weights[keep] = estimate.weights
     total = float(weights.sum())
     weights = weights / total if total > 0 else np.full(len(symbols), 1.0 / len(symbols))
     fallback = estimate.fallback or int(keep.sum()) < max(2, int(np.ceil(0.7 * len(symbols))))
-    cache._weight_warm_start[warm_key] = weights.copy()
     return weights, bool(fallback), estimate.r2
 
 
@@ -176,11 +188,8 @@ def estimate_beta_for_day(
     idx_chunks: list[np.ndarray] = []
     mkt_chunks: list[np.ndarray] = []
     for hist in trailing:
-        try:
-            im = cache.index_matrix(hist, target_index_symbol)
-            mm = cache.matrix("cash", hist, market_symbols)
-        except Exception:
-            continue
+        im = cache.index_matrix(hist, target_index_symbol)
+        mm = cache.matrix("cash", hist, market_symbols)
         idx = close_returns(im.close[:, 0])
         mkt = portfolio_returns(mm.close, market_weights)
         idx5, mkt5 = _sum_5min(idx, mkt)
@@ -279,12 +288,40 @@ def next_market_return(
     return float((w[valid] * np.log(nxt[valid] / current[valid])).sum() / denom)
 
 
-def _level_at_time(matrix: BarMatrix, at: time) -> float | None:
-    indices = [i for i, ts in enumerate(matrix.times) if ts.time() == at]
-    if not indices:
+def weighted_day_return(first: np.ndarray, last: np.ndarray, weights: np.ndarray) -> float | None:
+    """Weighted open-bar-to-close-bar log return over constituents priced at both ends.
+
+    Unpriced constituents are removed before the sum. Zero-weighting them is not enough: `0 * nan` is
+    `nan`, so a single missing member used to erase the whole day's market return.
+    """
+
+    valid = np.isfinite(first) & np.isfinite(last) & (first > 0) & (last > 0)
+    w = np.asarray(weights, dtype=float)[valid]
+    total = float(w.sum())
+    if total <= 0:
         return None
-    value = float(matrix.close[indices[0], 0])
-    return value if math.isfinite(value) else None
+    return float((w * np.log(last[valid] / first[valid])).sum() / total)
+
+
+def regular_trading_days(index_bars: pl.DataFrame) -> list[date]:
+    """Dates with a normal session.
+
+    Diwali "muhurat" evenings and the two short disaster-recovery Saturdays have few or no bars between
+    09:15 and 15:29. Treating them as trading days made them the "previous day" or "next day" of real
+    sessions and silently removed those sessions' gap and next-morning features.
+    """
+
+    if index_bars.height == 0:
+        return []
+    stamp = pl.col("timestamp")
+    counts = (
+        index_bars.filter(stamp.dt.time().is_between(SESSION_START, SESSION_END_BAR_OPEN))
+        .group_by(stamp.dt.date().alias("date"))
+        .len()
+        .filter(pl.col("len") >= MIN_REGULAR_SESSION_BARS)
+        .sort("date")
+    )
+    return counts.get_column("date").to_list()
 
 
 def build_day_inputs(
@@ -304,10 +341,7 @@ def build_day_inputs(
 ) -> DayFeatureInputs | None:
     """Construct aligned inputs for one day; return None if target-index bars are absent."""
 
-    try:
-        target_matrix = cache.index_matrix(day, target_index_symbol)
-    except Exception:
-        return None
+    target_matrix = cache.index_matrix(day, target_index_symbol)
     if not np.isfinite(target_matrix.close[:, 0]).any():
         return None
     constituent_matrix = cache.matrix("cash", day, target_symbols)
@@ -342,28 +376,18 @@ def build_day_inputs(
     next_mkt_ret = None
     if pos > 0:
         prev_day = trading_days[pos - 1]
-        try:
-            prev_close = float(cache.index_matrix(prev_day, target_index_symbol).close[-1, 0])
-        except Exception:
-            prev_close = None
+        value = float(cache.index_matrix(prev_day, target_index_symbol).close[-1, 0])
+        prev_close = value if math.isfinite(value) else None
     if 0 <= pos < len(trading_days) - 1:
         next_day = trading_days[pos + 1]
-        try:
-            next_matrix = cache.index_matrix(next_day, target_index_symbol)
-            next_market_matrix = cache.matrix("cash", next_day, market_symbols)
-            indices = [i for i, ts in enumerate(next_matrix.times) if ts.time() == time(9, 30)]
-            if indices:
-                minute_pos = indices[0]
-                value = float(next_matrix.close[minute_pos, 0])
-                next_index_level = value if math.isfinite(value) else None
-                next_mkt_ret = next_market_return(
-                    market_matrix.close,
-                    next_market_matrix.close,
-                    market_weights,
-                    minute_0930_index=minute_pos,
-                )
-        except Exception:
-            pass
+        value = float(cache.index_matrix(next_day, target_index_symbol).close[MINUTE_0930, 0])
+        next_index_level = value if math.isfinite(value) else None
+        next_mkt_ret = next_market_return(
+            market_matrix.close,
+            cache.matrix("cash", next_day, market_symbols).close,
+            market_weights,
+            minute_0930_index=MINUTE_0930,
+        )
 
     fo_day = fo.filter(pl.col("trade_date") == day) if fo.height else fo
     cash_day = cash_eod.filter(pl.col("trade_date") == day) if cash_eod.height else cash_eod
@@ -455,20 +479,194 @@ def finalize_a3_column(rows: list[dict[str, object]], *, baseline_window: int = 
                 del history[: len(history) - baseline_window]
 
 
-def monthly_expiry_days(fo: pl.DataFrame, index_symbol: str) -> set[date]:
-    """Infer monthly expiry days as the final same-index expiry date in each calendar month."""
+@dataclass(frozen=True)
+class DayContext:
+    """One day's model inputs with the row-level facts that are not feature inputs."""
 
-    if fo.height == 0 or "expiry_date" not in fo.columns:
-        return set()
-    frame = fo.filter(pl.col("symbol").str.to_uppercase().eq(index_symbol.upper())).select("expiry_date").drop_nulls().unique()
-    if frame.height == 0:
-        return set()
-    frame = frame.with_columns(
-        pl.col("expiry_date").dt.year().alias("year"),
-        pl.col("expiry_date").dt.month().alias("month"),
+    inputs: DayFeatureInputs
+    expiry_type: str
+    target_matrix: BarMatrix
+    vix_close: float | None
+    prev_vix_close: float | None
+    qa: dict[str, float | int | bool]
+
+
+def iter_day_contexts(
+    index: str,
+    start: date,
+    end: date,
+    *,
+    settings: Settings,
+    as_of: date | None = None,
+    include_nonexpiry: bool = True,
+    only_days: set[date] | None = None,
+) -> Iterator[DayContext]:
+    """Yield point-in-time inputs for each regular trading day in `[start, end]`.
+
+    This is the only place raw data become model inputs, so feature construction and synthetic injection
+    cannot drift apart. `as_of` hides everything after that date.
+    """
+
+    cfg = index_config(index)
+    load_start = start - timedelta(days=LOOKBACK_CALENDAR_DAYS)
+    load_end = end + timedelta(days=10)
+    if as_of is not None:
+        load_end = min(load_end, as_of)
+    target_union = union_members(cfg.membership_key, load_start, end, settings=settings)
+    market_union = union_members(cfg.market_membership_key, load_start, end, settings=settings)
+    minute_root = settings.raw_dir / "upstox" / "minute"
+    index_bars = load_minute_bars(
+        minute_root,
+        dataset="index",
+        symbols={cfg.index, cfg.market_index, "INDIAVIX"},
+        start=load_start,
+        end=load_end,
     )
-    monthly = frame.group_by(["year", "month"], maintain_order=False).agg(pl.col("expiry_date").max())
-    return set(monthly.get_column("expiry_date").to_list())
+    if index_bars.height == 0:
+        return
+    all_days = regular_trading_days(index_bars.filter(pl.col("symbol") == cfg.index))
+    days = [d for d in all_days if start <= d <= end and (only_days is None or d in only_days)]
+    if not days:
+        return
+    cash_bars = load_minute_bars(
+        minute_root,
+        dataset="cash",
+        symbols={m.symbol for m in target_union + market_union if m.symbol},
+        start=load_start,
+        end=load_end,
+    )
+    bhav_symbols = {m.symbol.upper() for m in target_union} | {cfg.bhavcopy_symbol.upper()}
+    bhav_root = settings.raw_dir / "bhavcopy"
+    fo = load_bhavcopy(bhav_root, "fo", load_start, load_end, symbols=bhav_symbols)
+    cash_eod = load_bhavcopy(bhav_root, "cm", load_start, load_end, symbols=bhav_symbols)
+    expiry_days = (
+        set(extract_index_expiry_days(fo, cfg.bhavcopy_symbol).get_column("trade_date").to_list())
+        if fo.height
+        else set()
+    )
+    cache = BarCache(cash_bars, index_bars)
+
+    def vix_on(day: date) -> float | None:
+        value = float(cache.index_matrix(day, "INDIAVIX").close[-1, 0])
+        return value if math.isfinite(value) else None
+
+    for day in days:
+        is_expiry = day in expiry_days
+        if not is_expiry and not include_nonexpiry:
+            continue
+        target_symbols = sorted({m.symbol for m in members_on(cfg.membership_key, day, settings=settings)})
+        market_members = sorted({m.symbol for m in members_on(cfg.market_membership_key, day, settings=settings)})
+        excluded = set(target_symbols) if cfg.index == "BANKNIFTY" else set()
+        market_symbols = [s for s in market_members if s not in excluded]
+        if not target_symbols or not market_symbols:
+            raise ValueError(f"no point-in-time members for {cfg.index} on {day}")
+        inputs = build_day_inputs(
+            cache,
+            all_days,
+            day,
+            target_index=cfg.index,
+            target_index_symbol=cfg.index,
+            target_symbols=target_symbols,
+            market_index_symbol=cfg.market_index,
+            market_symbols=market_symbols,
+            market_weight_symbols=market_members,
+            day_type="expiry" if is_expiry else "nonexpiry",
+            fo=fo,
+            cash_eod=cash_eod,
+        )
+        if inputs is None:
+            continue
+        pos = all_days.index(day)
+        yield DayContext(
+            inputs=inputs,
+            expiry_type=(
+                expiry_type_by_chain(fo.filter(pl.col("trade_date") == day), cfg.bhavcopy_symbol, day)
+                if is_expiry
+                else "nonexpiry"
+            ),
+            target_matrix=cache.index_matrix(day, cfg.index),
+            vix_close=vix_on(day),
+            prev_vix_close=vix_on(all_days[pos - 1]) if pos > 0 else None,
+            qa=qa_bars(cache.matrix("cash", day, target_symbols)),
+        )
+
+
+def raw_feature_row(ctx: DayContext, changepoint_windows: ChangepointWindows | None = None) -> dict[str, object]:
+    """Unnormalized features, baseline quantities and controls for one day."""
+
+    inputs = ctx.inputs
+    row = _merge_rows(compute_strategy_a_raw(inputs), compute_strategy_b_raw(inputs))
+    for name, (cp_start, cp_end) in (changepoint_windows or {}).items():
+        variant = compute_strategy_a_raw(
+            inputs, changepoint_search_start=cp_start, changepoint_search_end=cp_end
+        )
+        row.update({f"{key}__{name}": variant[key] for key in CHANGEPOINT_DEPENDENT})
+    high = float(np.nanmax(ctx.target_matrix.high[:, 0]))
+    low = float(np.nanmin(ctx.target_matrix.low[:, 0]))
+    row["index_intraday_range"] = math.log(high / low)
+    row["overnight_gap"] = (
+        math.log(inputs.index_open / inputs.prev_index_close)
+        if inputs.prev_index_close and inputs.index_open > 0
+        else None
+    )
+    row["market_day_return"] = weighted_day_return(
+        inputs.market_close[0, :], inputs.market_close[-1, :], inputs.market_weights
+    )
+    row["india_vix_level"] = ctx.vix_close
+    row["india_vix_change"] = (
+        ctx.vix_close - ctx.prev_vix_close
+        if ctx.vix_close is not None and ctx.prev_vix_close is not None
+        else None
+    )
+    row["control_expiry_type"] = ctx.expiry_type
+    row.update(ctx.qa)
+    return row
+
+
+def _raw_rows(
+    index: str,
+    start: date,
+    end: date,
+    settings: Settings,
+    as_of: date | None,
+    include_nonexpiry: bool,
+    changepoint_windows: ChangepointWindows | None,
+) -> list[dict[str, object]]:
+    return [
+        raw_feature_row(ctx, changepoint_windows)
+        for ctx in iter_day_contexts(
+            index, start, end, settings=settings, as_of=as_of, include_nonexpiry=include_nonexpiry
+        )
+    ]
+
+
+def date_chunks(start: date, end: date, n: int) -> list[tuple[date, date]]:
+    """Split an inclusive date range into at most `n` contiguous, non-overlapping ranges."""
+
+    total = (end - start).days + 1
+    n = max(1, min(n, total))
+    edges = [start + timedelta(days=round(i * total / n)) for i in range(n + 1)]
+    return [(a, b - timedelta(days=1)) for a, b in pairwise(edges)]
+
+
+def add_trailing_features(
+    rows: list[dict[str, object]],
+    *,
+    baseline_window: int = 20,
+    min_periods: int = 8,
+    exclude_dates: set[date] | None = None,
+) -> list[dict[str, object]]:
+    """Second pass: A3 and robust z-scores, both from strictly earlier same-type days."""
+
+    rows = [dict(row) for row in rows]
+    finalize_a3_column(rows, baseline_window=baseline_window)
+    return add_baseline_zscores(
+        rows,
+        ALL_TIER1_FEATURES,
+        baseline_window=baseline_window,
+        min_periods=min_periods,
+        exclude_dates=exclude_dates,
+    )
 
 
 def compute_feature_table(
@@ -479,168 +677,42 @@ def compute_feature_table(
     settings: Settings | None = None,
     baseline_window: int = 20,
     min_baseline_periods: int = 8,
-    exclude_baseline_dates: set[date] | None = None,
     as_of: date | None = None,
     include_nonexpiry: bool = True,
-    changepoint_search_start: time = time(10, 30),
-    changepoint_search_end: time = time(13, 30),
+    expiry_only_after: date | None = None,
+    changepoint_windows: ChangepointWindows | None = None,
+    workers: int = 1,
 ) -> pl.DataFrame:
     """Compute the merged Strategy A/B feature table for an index.
 
     `as_of` truncates the input data at that date. Declared next-day B4 is available only when the next
-    day is inside the loaded data; it is never inferred beyond `as_of`.
+    day is inside the loaded data; it is never inferred beyond `as_of`. After `expiry_only_after`, only
+    expiry days are built.
     """
 
     settings = settings or get_settings()
-    cfg = index_config(index)
-    load_start = start - timedelta(days=300)
-    load_end = end + timedelta(days=10)
-    if as_of is not None:
-        load_end = min(load_end, as_of)
-
-    target_members_union = union_members(cfg.membership_key, load_start, end, settings=settings)
-    market_members_union = union_members(cfg.market_membership_key, load_start, end, settings=settings)
-    symbols = {
-        m.symbol for m in target_members_union + market_members_union if m.symbol
-    }
-    cash_bars = load_minute_bars(
-        settings.raw_dir / "upstox" / "minute",
-        dataset="cash",
-        symbols=symbols,
-        start=load_start,
-        end=load_end,
-    )
-    index_symbols = {cfg.index, cfg.market_index, "INDIAVIX"}
-    index_bars = load_minute_bars(
-        settings.raw_dir / "upstox" / "minute",
-        dataset="index",
-        symbols=index_symbols,
-        start=load_start,
-        end=load_end,
-    )
-    if index_bars.height == 0:
-        return pl.DataFrame()
-    target_index_bars = index_bars.filter(pl.col("symbol") == cfg.index)
-    all_days = trading_days_from_bars(target_index_bars)
-    days = [d for d in all_days if start <= d <= end]
-    if not days:
-        return pl.DataFrame()
-
-    relevant_bhav_symbols = {m.symbol.upper() for m in target_members_union} | {cfg.bhavcopy_symbol.upper()}
-    fo = load_bhavcopy(
-        settings.raw_dir / "bhavcopy", "fo", load_start, load_end, symbols=relevant_bhav_symbols
-    )
-    cash_eod = load_bhavcopy(
-        settings.raw_dir / "bhavcopy", "cm", load_start, load_end, symbols=relevant_bhav_symbols
-    )
-    expiry_days = set()
-    if fo.height:
-        expiry_days = set(
-            extract_index_expiry_days(fo, cfg.bhavcopy_symbol).get_column("trade_date").to_list()
-        )
-
-    cache = BarCache(cash_bars, index_bars)
-    rows: list[dict[str, object]] = []
-    qa_rows: list[dict[str, object]] = []
-    for day in days:
-        row_day_type = "expiry" if day in expiry_days else "nonexpiry"
-        if row_day_type == "nonexpiry" and not include_nonexpiry:
-            continue
-        target_members = members_on(cfg.membership_key, day, settings=settings)
-        market_members = members_on(cfg.market_membership_key, day, settings=settings)
-        target_symbols = sorted({m.symbol for m in target_members})
-        if cfg.index == "BANKNIFTY":
-            target_set = set(target_symbols)
-            market_symbols = sorted({m.symbol for m in market_members if m.symbol not in target_set})
-        else:
-            market_symbols = sorted({m.symbol for m in market_members})
-        if not target_symbols or not market_symbols:
-            continue
-        market_weight_symbols = sorted({m.symbol for m in market_members})
-        inputs = build_day_inputs(
-            cache,
-            all_days,
-            day,
-            target_index=cfg.index,
-            target_index_symbol=cfg.index,
-            target_symbols=target_symbols,
-            market_index_symbol=cfg.market_index,
-            market_symbols=market_symbols,
-            market_weight_symbols=market_weight_symbols,
-            day_type=row_day_type,
-            fo=fo,
-            cash_eod=cash_eod,
-        )
-        if inputs is None:
-            continue
-        a_row = compute_strategy_a_raw(
-            inputs,
-            changepoint_search_start=changepoint_search_start,
-            changepoint_search_end=changepoint_search_end,
-        )
-        b_row = compute_strategy_b_raw(inputs)
-        row = _merge_rows(a_row, b_row)
-        try:
-            target_matrix = cache.index_matrix(day, cfg.index)
-            high = float(np.nanmax(target_matrix.high[:, 0]))
-            low = float(np.nanmin(target_matrix.low[:, 0]))
-            row["index_intraday_range"] = math.log(high / low) if high > 0 and low > 0 else None
-        except Exception:
-            row["index_intraday_range"] = None
-        if inputs.prev_index_close and inputs.prev_index_close > 0 and inputs.index_open > 0:
-            row["overnight_gap"] = math.log(inputs.index_open / inputs.prev_index_close)
-        else:
-            row["overnight_gap"] = None
-        market_close = inputs.market_close
-        market_weights = np.asarray(inputs.market_weights, dtype=float)
-        first = market_close[0, :]
-        last = market_close[-1, :]
-        valid = np.isfinite(first) & np.isfinite(last) & (first > 0) & (last > 0)
-        if np.any(valid):
-            w = market_weights * valid.astype(float)
-            row["market_day_return"] = float(np.sum(w * np.log(last / first)) / max(float(w.sum()), 1e-12))
-        else:
-            row["market_day_return"] = None
-        try:
-            vix_matrix = cache.index_matrix(day, "INDIAVIX")
-            vix_close = float(vix_matrix.close[-1, 0])
-            row["india_vix_level"] = vix_close if math.isfinite(vix_close) else None
-            pos = all_days.index(day)
-            if pos > 0:
-                prev_vix = float(cache.index_matrix(all_days[pos - 1], "INDIAVIX").close[-1, 0])
-                row["india_vix_change"] = vix_close - prev_vix if math.isfinite(prev_vix) else None
-            else:
-                row["india_vix_change"] = None
-        except Exception:
-            row["india_vix_level"] = None
-            row["india_vix_change"] = None
-        rows.append(row)
-        qa_rows.append({"date": day, "index": cfg.index, **qa_bars(cache.matrix("cash", day, target_symbols))})
-        if len(rows) % 50 == 0:
-            print(f"feature progress {cfg.index}: {len(rows)}/{len(days)} through {day}", flush=True)
-
+    split = expiry_only_after or end
+    jobs = [
+        (index, a, b, settings, as_of, include_nonexpiry, changepoint_windows)
+        for a, b in date_chunks(start, min(split, end), workers * 2 if workers > 1 else 1)
+    ]
+    if split < end:
+        jobs += [
+            (index, a, b, settings, as_of, False, changepoint_windows)
+            for a, b in date_chunks(split + timedelta(days=1), end, workers)
+        ]
+    if workers > 1:
+        with ProcessPoolExecutor(max_workers=workers) as pool:
+            parts = [future.result() for future in [pool.submit(_raw_rows, *job) for job in jobs]]
+    else:
+        parts = [_raw_rows(*job) for job in jobs]
+    rows = [row for part in parts for row in part]
     if not rows:
         return pl.DataFrame()
-    finalize_a3_column(rows, baseline_window=baseline_window)
-    rows = add_baseline_zscores(
-        rows,
-        ALL_TIER1_FEATURES,
-        baseline_window=baseline_window,
-        min_periods=min_baseline_periods,
-        exclude_dates=exclude_baseline_dates,
-    )
+    rows = add_trailing_features(rows, baseline_window=baseline_window, min_periods=min_baseline_periods)
     df = pl.DataFrame(rows, infer_schema_length=len(rows))
-    if qa_rows:
-        qa = pl.DataFrame(qa_rows)
-        df = df.join(qa, on=["date", "index"], how="left")
-    monthly_days = monthly_expiry_days(fo, cfg.bhavcopy_symbol)
-    expiry_types = {
-        day: ("monthly" if day in monthly_days else "weekly_or_midmonth")
-        for day in expiry_days
-    }
-    rebalance = set(rebalance_dates(cfg.membership_key, start, end, settings=settings))
-    df = add_control_columns(df, rebalance_dates=rebalance, expiry_types=expiry_types, index=cfg.index)
-    return df.sort("date")
+    rebalance = set(rebalance_dates(index_config(index).membership_key, start, end, settings=settings))
+    return add_control_columns(df, rebalance_dates=rebalance, index=index_config(index).index).sort("date")
 
 
 def write_feature_table(

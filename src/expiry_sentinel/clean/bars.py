@@ -39,17 +39,6 @@ def session_minutes(day: date) -> list[datetime]:
     return [start + timedelta(minutes=i) for i in range(N_SESSION_MINUTES)]
 
 
-def minute_index(ts: datetime) -> int | None:
-    """Return integer minute index for a bar-open timestamp, or None outside the session."""
-
-    ts = ts.replace(tzinfo=IST) if ts.tzinfo is None else ts.astimezone(IST)
-    base = datetime.combine(ts.date(), SESSION_START, tzinfo=IST)
-    idx = int((ts - base).total_seconds() // 60)
-    if ts.second != 0 or ts.microsecond != 0 or idx < 0 or idx >= N_SESSION_MINUTES:
-        return None
-    return idx
-
-
 def normalize_timestamps(df: pl.DataFrame) -> pl.DataFrame:
     """Ensure timestamps are timezone-aware Asia/Kolkata datetimes."""
 

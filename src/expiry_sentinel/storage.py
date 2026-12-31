@@ -93,7 +93,8 @@ def record_manifest(
     """Append or replace a manifest entry for a generated artifact."""
 
     digest = sha256_file(path) if path.exists() and path.is_file() else None
-    rel = str(path.relative_to(manifest_path.parent)) if path.is_relative_to(manifest_path.parent) else str(path)
+    base = manifest_path.parent
+    rel = path.relative_to(base).as_posix() if path.is_relative_to(base) else path.name
     with _MANIFEST_LOCK:
         manifest = load_manifest(manifest_path)
         artifacts = manifest.setdefault("artifacts", [])

@@ -2,30 +2,31 @@
 
 from __future__ import annotations
 
-import contextlib
 from datetime import date
 
-import numpy as np
 import polars as pl
+
+# Final (announcement) day of each scheduled RBI Monetary Policy Committee meeting, 2023-01 to 2025-03.
+# FY2023-24 and FY2024-25: RBI press releases 55410 and 57580. 2023-02-08 closes the FY2022-23 schedule.
+RBI_POLICY_DATES = (
+    date(2023, 2, 8), date(2023, 4, 6), date(2023, 6, 8), date(2023, 8, 10), date(2023, 10, 6),
+    date(2023, 12, 8), date(2024, 2, 8), date(2024, 4, 5), date(2024, 6, 7), date(2024, 8, 8),
+    date(2024, 10, 9), date(2024, 12, 6), date(2025, 2, 7),
+)  # fmt: skip
+UNION_BUDGET_DATES = (date(2023, 2, 1), date(2024, 2, 1), date(2024, 7, 23), date(2025, 2, 1))
 
 
 def event_calendar() -> dict[date, list[str]]:
-    """Small auditable scheduled-event calendar.
+    """Scheduled macro events in the primary period.
 
-    This seed intentionally contains only major scheduled macro events in the primary period. Major
-    constituent-results flags require manual review before use in inference and are therefore not
-    guessed here.
+    GDP releases and constituent-results dates named in the pre-registration are not included: no
+    audited list was compiled, and none is guessed.
     """
 
-    rows: dict[date, list[str]] = {
-        date(2023, 2, 1): ["union_budget"],
-        date(2024, 2, 1): ["union_budget_interim"],
-        date(2025, 2, 1): ["union_budget"],
-    }
-    for year in (2023, 2024, 2025):
-        for month, day in ((2, 8), (4, 6), (6, 8), (8, 10), (10, 6), (12, 8)):
-            with contextlib.suppress(ValueError):
-                rows.setdefault(date(year, month, day), []).append("rbi_policy_approx")
+    rows: dict[date, list[str]] = {}
+    for name, days in (("rbi_policy", RBI_POLICY_DATES), ("union_budget", UNION_BUDGET_DATES)):
+        for day in days:
+            rows.setdefault(day, []).append(name)
     return rows
 
 
@@ -33,13 +34,11 @@ def add_control_columns(
     df: pl.DataFrame,
     *,
     rebalance_dates: set[date] | None = None,
-    expiry_types: dict[date, str] | None = None,
     index: str = "",
 ) -> pl.DataFrame:
-    """Attach controls available without Tier-2 data."""
+    """Attach calendar controls."""
 
     rebalance_dates = rebalance_dates or set()
-    expiry_types = expiry_types or {}
     events = event_calendar()
     rows = []
     for row in df.select("date").iter_rows(named=True):
@@ -48,7 +47,6 @@ def add_control_columns(
             {
                 "date": day,
                 "control_rebalance_day": day in rebalance_dates,
-                "control_expiry_type": expiry_types.get(day, "nonexpiry"),
                 "control_event_flags": ",".join(events.get(day, [])),
                 "control_days_since_expiry_rule_change": days_since_expiry_rule_change(day, index),
             }
@@ -58,8 +56,10 @@ def add_control_columns(
 
 
 EXPIRY_RULE_EVENTS: dict[str, list[date]] = {
-    "BANKNIFTY": [date(2023, 9, 1), date(2024, 11, 20)],
-    "NIFTY": [date(2023, 9, 1), date(2025, 4, 4)],
+    # NSE circular FAOP57540: weekly expiry moved from Thursday to Wednesday for contracts traded from
+    # 2023-09-04. Weekly BANKNIFTY contracts ended in November 2024.
+    "BANKNIFTY": [date(2023, 9, 4), date(2024, 11, 20)],
+    "NIFTY": [],
 }
 
 
@@ -68,15 +68,3 @@ def days_since_expiry_rule_change(day: date, index: str) -> int | None:
 
     events = [d for d in EXPIRY_RULE_EVENTS.get(index.upper(), []) if d <= day]
     return (day - max(events)).days if events else None
-
-
-def numeric_control_matrix(df: pl.DataFrame, columns: list[str]) -> np.ndarray:
-    """Numeric matrix for confound regressions with missing values mean-imputed by stats code."""
-
-    arrays = []
-    for col in columns:
-        if col in df.columns:
-            arrays.append(df.get_column(col).to_numpy().astype(float))
-        else:
-            arrays.append(np.full(df.height, np.nan))
-    return np.column_stack(arrays) if arrays else np.empty((df.height, 0))

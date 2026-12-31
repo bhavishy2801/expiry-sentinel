@@ -105,7 +105,7 @@ class BhavcopyClient:
         assert self.settings is not None
         path = self.cache_path(day, segment)
         if not refresh and self.settings.cache_enabled and path.exists():
-            return path.read_bytes(), str(path)
+            return path.read_bytes(), bhavcopy_urls(day, segment)[0]
         errors: list[str] = []
         for url in bhavcopy_urls(day, segment):
             try:
@@ -259,22 +259,6 @@ def normalize_fo_bhavcopy(df: pl.DataFrame) -> pl.DataFrame:
     )
 
 
-def is_index_option(instrument_type: str) -> bool:
-    return instrument_type in {"OPTIDX", "IDO"}
-
-
-def is_index_future(instrument_type: str) -> bool:
-    return instrument_type in {"FUTIDX", "IDF"}
-
-
-def is_stock_future(instrument_type: str) -> bool:
-    return instrument_type in {"FUTSTK", "STF"}
-
-
-def is_stock_option(instrument_type: str) -> bool:
-    return instrument_type in {"OPTSTK", "STO"}
-
-
 def extract_index_expiry_days(fo: pl.DataFrame, index_symbol: str) -> pl.DataFrame:
     """Derive expiry days strictly from contract expiry fields in one or more bhavcopy rows."""
 
@@ -346,8 +330,9 @@ def ingest_bhavcopies(
     segments: tuple[str, ...] = ("cm", "fo"),
     refresh: bool = False,
     workers: int = 4,
+    extra_days: Iterable[date] = (),
 ) -> dict[str, int]:
-    """Fetch and normalize all available weekday bhavcopies in a date range."""
+    """Fetch and normalize bhavcopies for weekdays in a range plus any special weekend sessions."""
 
     settings = settings or get_settings()
     client = BhavcopyClient(settings)
@@ -372,7 +357,8 @@ def ingest_bhavcopies(
             except BhavcopyNotAvailable:
                 return False
 
-        days = [day for day in daterange(start, end) if day.weekday() < 5]
+        weekend = {d for d in extra_days if start <= d <= end}
+        days = [day for day in daterange(start, end) if day.weekday() < 5 or day in weekend]
         with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
             futures = {pool.submit(one, day): day for day in days}
             for future in as_completed(futures):

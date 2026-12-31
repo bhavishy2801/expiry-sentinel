@@ -9,7 +9,7 @@ from datetime import date, datetime, time
 from typing import cast
 
 import numpy as np
-from scipy.optimize import minimize
+from scipy.optimize import nnls
 from scipy.special import ndtr
 
 from expiry_sentinel.clean.bars import close_returns
@@ -168,64 +168,44 @@ def weighted_turnover(close: np.ndarray, volume: np.ndarray, weights: np.ndarray
     return (turnover_matrix(close, volume) * weights).sum(axis=1)
 
 
-def gross_weighted_turnover(close: np.ndarray, volume: np.ndarray, weights: np.ndarray) -> float:
-    return float(np.sum(weighted_turnover(close, volume, weights)))
-
-
 def constrained_weight_estimate(
     constituent_return_matrix: np.ndarray,
     index_returns: np.ndarray,
     *,
     min_r2: float = 0.70,
-    initial_weights: np.ndarray | None = None,
 ) -> WeightEstimate:
-    """Estimate non-negative weights summing to one by constrained least squares."""
+    """Least-squares weights, non-negative and summing to one, solved exactly.
+
+    With `sum(w) == 1`, `Xw - y == Zw` where `Z = X - y`. For any scale `s`, minimizing
+    `||Z(sw)||^2 + (sum(sw) - 1)^2` over `s` leaves an increasing function of `||Zw||`, so normalizing the
+    NNLS solution of `[Z; 1] u = [0; 1]` gives the constrained optimum. The result depends only on the
+    inputs, never on a starting point or on the order in which days are processed.
+    """
 
     x = np.asarray(constituent_return_matrix, dtype=float)
     y = np.asarray(index_returns, dtype=float)
     if x.ndim != 2 or y.ndim != 1 or x.shape[0] != y.shape[0]:
         raise ValueError("constituent matrix and index returns must align")
     n = x.shape[1]
+    equal = np.full(n, 1.0 / n)
     valid = np.isfinite(y) & np.isfinite(x).all(axis=1)
     x = x[valid]
     y = y[valid]
     if x.shape[0] < max(50, n * 5) or np.var(y) <= 0.0:
-        return WeightEstimate(np.full(n, 1.0 / n), 0.0, False, True)
-
-    def objective(w: np.ndarray) -> float:
-        resid = x @ w - y
-        return 0.5 * float(resid @ resid)
-
-    def gradient(w: np.ndarray) -> np.ndarray:
-        return x.T @ (x @ w - y)
-
-    w0 = np.full(n, 1.0 / n)
-    if initial_weights is not None:
-        candidate = np.asarray(initial_weights, dtype=float)
-        if candidate.shape == (n,) and np.isfinite(candidate).all() and candidate.sum() > 0:
-            w0 = np.clip(candidate, 0.0, 1.0)
-            w0 = w0 / float(w0.sum())
-    result = minimize(
-        objective,
-        w0,
-        jac=gradient,
-        bounds=[(0.0, 1.0)] * n,
-        constraints=[{"type": "eq", "fun": lambda w: float(np.sum(w) - 1.0)}],
-        method="SLSQP",
-        options={"maxiter": 1000, "ftol": 1e-12},
-    )
-    w = np.asarray(result.x if result.success else w0, dtype=float)
-    w = np.clip(w, 0.0, 1.0)
-    total = float(w.sum())
-    w = w / total if total > 0 else w0
+        return WeightEstimate(equal, 0.0, False, True)
+    z = x - y[:, None]
+    scale = float(np.linalg.norm(z @ equal))
+    if scale > 0:
+        z = z / scale
+    try:
+        u, _ = nnls(np.vstack([z, np.ones(n)]), np.r_[np.zeros(len(y)), 1.0], maxiter=max(100, 30 * n))
+    except RuntimeError:
+        return WeightEstimate(equal, 0.0, False, True)
+    w = u / float(u.sum())
     resid = x @ w - y
-    rss = float(resid @ resid)
-    tss = float((y - y.mean()) @ (y - y.mean()))
-    r2 = 1.0 - rss / tss if tss > 0 else 0.0
-    fallback = (not result.success) or r2 < min_r2
-    if fallback:
-        w = w0
-    return WeightEstimate(w, float(r2), bool(result.success), bool(fallback))
+    r2 = 1.0 - float(resid @ resid) / float((y - y.mean()) @ (y - y.mean()))
+    fallback = r2 < min_r2
+    return WeightEstimate(equal if fallback else w, r2, True, fallback)
 
 
 def robust_z(value: float, baseline: Iterable[float], *, min_periods: int = 8) -> float | None:
@@ -289,7 +269,3 @@ def add_baseline_zscores(
 
 def sign(value: float) -> int:
     return 1 if value > 0 else -1 if value < 0 else 0
-
-
-def finite_or_none(value: float) -> float | None:
-    return float(value) if math.isfinite(float(value)) else None

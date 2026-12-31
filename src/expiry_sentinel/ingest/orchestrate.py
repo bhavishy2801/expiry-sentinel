@@ -1,4 +1,4 @@
-"""High-level Tier-1 ingestion orchestration."""
+"""High-level public-data ingestion orchestration."""
 
 from __future__ import annotations
 
@@ -13,9 +13,10 @@ from expiry_sentinel.ingest.bhavcopy import ingest_bhavcopies
 from expiry_sentinel.ingest.index_meta import (
     ensure_reference_files,
     union_members,
-    write_membership_reference,
 )
+from expiry_sentinel.ingest.local import load_minute_bars
 from expiry_sentinel.ingest.upstox import UpstoxClient, ingest_minute_candles
+from expiry_sentinel.storage import hive_path
 
 LogFn = Callable[[str], None]
 
@@ -35,16 +36,17 @@ def ingest_index_universe(
     start: date,
     end: date,
     *,
-    tier: int = 1,
     settings: Settings | None = None,
     refresh: bool = False,
     include_bhavcopy: bool = True,
+    missing_only: bool = False,
     log: LogFn | None = None,
 ) -> dict[str, object]:
     """Ingest all public data needed for one target index.
 
     The function is idempotent because API responses and bhavcopy zips are cached and parquet monthly
-    partitions are overwritten rather than appended.
+    partitions are overwritten rather than appended. `missing_only` skips any symbol whose first and last
+    requested months are already stored, which makes extending the universe cheap.
     """
 
     settings = settings or get_settings()
@@ -52,9 +54,8 @@ def ingest_index_universe(
     emit = log or (lambda _msg: None)
     emit("ensuring point-in-time membership reference")
     ensure_reference_files(settings, refresh=refresh)
-    write_membership_reference(settings)
 
-    stats: dict[str, object] = {"index": cfg.index, "tier": tier, "cash": {}, "index_bars": {}}
+    stats: dict[str, object] = {"index": cfg.index, "cash": {}, "index_bars": {}}
     if include_bhavcopy:
         emit("ingesting NSE cash and F&O bhavcopy")
         stats["bhavcopy"] = ingest_bhavcopies(start, end, settings=settings, refresh=refresh)
@@ -86,7 +87,17 @@ def ingest_index_universe(
         except Exception as exc:
             return symbol, f"error: {exc}"
 
+    def stored(dataset: str, symbol: str) -> bool:
+        root = settings.raw_dir / "upstox" / "minute" / dataset
+        return all(
+            hive_path(root, {"symbol": symbol, "year": d.year, "month": f"{d.month:02d}"}).exists()
+            for d in (start, end)
+        )
+
     cash_items = sorted(by_symbol.items())
+    if missing_only:
+        cash_items = [item for item in cash_items if not stored("cash", item[0])]
+        emit(f"{len(cash_items)} cash symbols need backfilling")
     with ThreadPoolExecutor(max_workers=4) as pool:
         futures = {pool.submit(one_cash, item): item[0] for item in cash_items}
         for future in as_completed(futures):
@@ -98,6 +109,8 @@ def ingest_index_universe(
     if "INDIAVIX" in AUX_INDEX_KEYS:
         index_keys["INDIAVIX"] = AUX_INDEX_KEYS["INDIAVIX"]
     for symbol, key in index_keys.items():
+        if missing_only and stored("index", symbol):
+            continue
         emit(f"ingesting index minute bars {symbol}")
         try:
             stats["index_bars"][symbol] = ingest_minute_candles(  # type: ignore[index]
@@ -114,6 +127,15 @@ def ingest_index_universe(
             emit(f"error ingesting index {symbol}: {exc}")
             stats["index_bars"][symbol] = f"error: {exc}"  # type: ignore[index]
 
-    if tier >= 2 and not settings.upstox_token:
-        stats["tier2_warning"] = "tier 2 requested but UPSTOX_TOKEN is not set; expired F&O skipped"
+    if include_bhavcopy:
+        # Weekend sessions (budget days, disaster-recovery drills) are only visible in the minute bars.
+        bars = load_minute_bars(
+            settings.raw_dir / "upstox" / "minute", dataset="index", symbols={cfg.index}, start=start, end=end
+        )
+        weekend = [d for d in bars["timestamp"].dt.date().unique() if d.weekday() >= 5] if bars.height else []
+        if weekend:
+            emit(f"ingesting bhavcopy for {len(weekend)} weekend sessions")
+            stats["bhavcopy_weekend"] = ingest_bhavcopies(
+                min(weekend), max(weekend), settings=settings, refresh=refresh, extra_days=weekend
+            )
     return stats
