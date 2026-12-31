@@ -89,7 +89,7 @@ def main() -> None:
         "scorecard_intraday: mean rank after controls",
         before["mean_rank_pct"],
         *[c["confound_residual"]["residual_label_metrics"]["mean_rank_pct"] for c in checks],
-        "All days and all collected controls are used.",
+        "All days and all collected registered controls are used; the unregistered range control is removed.",
     )
     injection = load("injection_banknifty.json")["rows"]
     for strategy, feature in (("A", "A1"), ("B", "B1_60")):

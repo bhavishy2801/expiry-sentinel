@@ -38,7 +38,7 @@ Ranking of the alleged intraday days. Chance is 0.5; p-values are one-sided.
 | Minute bars used | 13,441,579 |
 | Days flagged by the scorecard at 5% | 2 before correction, 0 after (Benjamini-Hochberg) |
 | False positives on held-out ordinary days | 0.0% (95% interval 0.0% to 3.5%, n = 107) |
-| Absolute return after controls | falls from 0.72 to 0.61, p = 0.051 |
+| Absolute return after controls | falls from 0.72 to 0.66, p = 0.010 (exploratory, also controlling for the day's range: 0.61, p = 0.051) |
 | Held-out alleged days (classifier, month left out) | mean rank 0.59 (0.40 to 0.76), p = 0.12, n = 15 |
 | NIFTY, May 2025 | mean rank 0.42, p = 1.00; 3 of 4 days are labeled, so this is uninformative |
 | Other parameter choices | scorecard mean rank 0.40 to 0.57 over 11 settings; smallest p = 0.12 |

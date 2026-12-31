@@ -273,6 +273,7 @@ def exploratory_analyses(
         "time_aware": {},
         "pu_out_of_fold": {},
         "detector_minus_abs_return": {},
+        "confound_residual_with_range": {},
     }
     dates = scored.get_column("date").to_list()
     for strategy, group in STRATEGIES.items():
@@ -301,6 +302,11 @@ def exploratory_analyses(
                 "label_window_days": n_window,
                 "lag1_autocorrelation": float(np.corrcoef(rank[:-1], rank[1:])[0, 1]),
             }
+        # Version 1.0 also controlled for the day's high-low range, which is not a registered control.
+        for name, column in _validity_columns(strategy):
+            cast(dict, result["confound_residual_with_range"])[f"{name}_{group}"] = confound_residual_evaluation(
+                scored, column, wanted, n_permutations=n_permutations, extra_controls=["index_intraday_range"]
+            )
         base = ranks[f"baseline_abs_return_{group}"][is_label]
         for name in list(columns)[:3]:
             difference, interval = paired_bootstrap_difference(ranks[name][is_label], base)

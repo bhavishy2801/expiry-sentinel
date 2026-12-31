@@ -14,6 +14,448 @@
     "nse_fo_rows_scanned": 25128494
   },
   "exploratory": {
+    "confound_residual_with_range": {
+      "anomaly_intraday": {
+        "available": true,
+        "controls": [
+          "overnight_gap",
+          "market_day_return",
+          "india_vix_level",
+          "india_vix_change",
+          "index_intraday_range",
+          "scheduled_event",
+          "monthly_expiry",
+          "log_days_since_rule_change",
+          "before_first_rule_change"
+        ],
+        "controls_dropped_as_constant": [
+          "rebalance_day"
+        ],
+        "dates_dropped_for_missing_controls": [],
+        "hc3_p_values": {
+          "before_first_rule_change": 0.21193454980853876,
+          "index_intraday_range": 0.15525268061586664,
+          "india_vix_change": 0.363611993911405,
+          "india_vix_level": 0.3378911055130296,
+          "log_days_since_rule_change": 0.356543851600976,
+          "market_day_return": 0.2354853625653438,
+          "monthly_expiry": 0.23978739806649962,
+          "overnight_gap": 0.4444659153349111,
+          "scheduled_event": 0.9492067729321197
+        },
+        "n_population": 103,
+        "n_used": 103,
+        "r_squared": 0.19707295017986082,
+        "residual_label_metrics": {
+          "auroc_vs_unlabeled": 0.39545454545454545,
+          "bootstrap_ci95_mean_rank_pct": [
+            0.2553398058252428,
+            0.5725080906148866
+          ],
+          "label_dates_missing_from_population": [],
+          "label_rank_percentiles": [
+            0.6359223300970874,
+            0.043689320388349516,
+            0.4029126213592233,
+            0.16019417475728157,
+            0.529126213592233,
+            0.587378640776699,
+            0.3640776699029126,
+            0.46116504854368934,
+            0.9368932038834952,
+            0.9466019417475728,
+            0.13106796116504854,
+            0.09223300970873786,
+            0.03398058252427184,
+            0.024271844660194174,
+            0.8106796116504854
+          ],
+          "mean_rank_pct": 0.41067961165048544,
+          "median_rank_pct": 0.4029126213592233,
+          "n_labels": 15,
+          "n_population": 103,
+          "permutation_p": 0.9053094690530947,
+          "recall_at": {
+            "10": 0.13333333333333333,
+            "20": 0.2,
+            "30": 0.2
+          }
+        },
+        "standardized_coefficients": {
+          "before_first_rule_change": -2.6350260753231303,
+          "index_intraday_range": 2.0952511951235353,
+          "india_vix_change": 1.6952158136425113,
+          "india_vix_level": 0.9018930765101767,
+          "log_days_since_rule_change": -1.946712928019251,
+          "market_day_return": 1.2824752439671867,
+          "monthly_expiry": -0.7403501746563994,
+          "overnight_gap": -1.0954140733509308,
+          "scheduled_event": -0.04657455932168996
+        }
+      },
+      "anomaly_marking_close": {
+        "available": true,
+        "controls": [
+          "overnight_gap",
+          "market_day_return",
+          "india_vix_level",
+          "india_vix_change",
+          "index_intraday_range",
+          "scheduled_event",
+          "monthly_expiry",
+          "log_days_since_rule_change",
+          "before_first_rule_change"
+        ],
+        "controls_dropped_as_constant": [
+          "rebalance_day"
+        ],
+        "dates_dropped_for_missing_controls": [],
+        "hc3_p_values": {
+          "before_first_rule_change": 0.12486640497504024,
+          "index_intraday_range": 0.5963754770068446,
+          "india_vix_change": 0.7274281522496611,
+          "india_vix_level": 0.24771922203094487,
+          "log_days_since_rule_change": 0.29198159555951675,
+          "market_day_return": 0.15444970066567018,
+          "monthly_expiry": 0.015103965350831002,
+          "overnight_gap": 0.9949126922349782,
+          "scheduled_event": 0.7856550400530676
+        },
+        "n_population": 103,
+        "n_used": 103,
+        "r_squared": 0.19161576170330386,
+        "residual_label_metrics": {
+          "auroc_vs_unlabeled": 0.5366666666666666,
+          "bootstrap_ci95_mean_rank_pct": [
+            0.4320388349514563,
+            0.6067961165048543
+          ],
+          "label_dates_missing_from_population": [],
+          "label_rank_percentiles": [
+            0.6067961165048543,
+            0.4320388349514563,
+            0.5679611650485437
+          ],
+          "mean_rank_pct": 0.5355987055016181,
+          "median_rank_pct": 0.5679611650485437,
+          "n_labels": 3,
+          "n_population": 103,
+          "permutation_p": 0.43655634436556345,
+          "recall_at": {
+            "10": 0.0,
+            "20": 0.0,
+            "30": 0.0
+          }
+        },
+        "standardized_coefficients": {
+          "before_first_rule_change": -5.452947368354073,
+          "index_intraday_range": 0.5173985296771424,
+          "india_vix_change": 0.43622856165331836,
+          "india_vix_level": -0.9767474656908061,
+          "log_days_since_rule_change": -3.7810162772219713,
+          "market_day_return": -1.745354668914913,
+          "monthly_expiry": 2.646699439854389,
+          "overnight_gap": -0.0053153868828633224,
+          "scheduled_event": 0.31694390465940453
+        }
+      },
+      "baseline_abs_return_intraday": {
+        "available": true,
+        "controls": [
+          "overnight_gap",
+          "market_day_return",
+          "india_vix_level",
+          "india_vix_change",
+          "index_intraday_range",
+          "scheduled_event",
+          "monthly_expiry",
+          "log_days_since_rule_change",
+          "before_first_rule_change"
+        ],
+        "controls_dropped_as_constant": [
+          "rebalance_day"
+        ],
+        "dates_dropped_for_missing_controls": [],
+        "hc3_p_values": {
+          "before_first_rule_change": 0.40464155432760807,
+          "index_intraday_range": 9.474498960406066e-24,
+          "india_vix_change": 0.7284070151432226,
+          "india_vix_level": 0.7277308648358057,
+          "log_days_since_rule_change": 0.3017332636572503,
+          "market_day_return": 0.46474715186513194,
+          "monthly_expiry": 0.10900952652532513,
+          "overnight_gap": 0.7090398723664819,
+          "scheduled_event": 0.08739029203014927
+        },
+        "n_population": 103,
+        "n_used": 103,
+        "r_squared": 0.7817383322322311,
+        "residual_label_metrics": {
+          "auroc_vs_unlabeled": 0.6325757575757576,
+          "bootstrap_ci95_mean_rank_pct": [
+            0.4799352750809061,
+            0.7369093851132684
+          ],
+          "label_dates_missing_from_population": [],
+          "label_rank_percentiles": [
+            0.13106796116504854,
+            0.7912621359223301,
+            0.22815533980582525,
+            0.6067961165048543,
+            0.8398058252427184,
+            0.3737864077669903,
+            0.9757281553398058,
+            0.6941747572815534,
+            0.24757281553398058,
+            0.8689320388349514,
+            0.9466019417475728,
+            0.6844660194174758,
+            0.6553398058252428,
+            0.49029126213592233,
+            0.6650485436893204
+          ],
+          "mean_rank_pct": 0.6132686084142396,
+          "median_rank_pct": 0.6650485436893204,
+          "n_labels": 15,
+          "n_population": 103,
+          "permutation_p": 0.050994900509949,
+          "recall_at": {
+            "10": 0.13333333333333333,
+            "20": 0.26666666666666666,
+            "30": 0.3333333333333333
+          }
+        },
+        "standardized_coefficients": {
+          "before_first_rule_change": -0.0008140481682053757,
+          "index_intraday_range": 0.0053117548060828195,
+          "india_vix_change": 0.0002529178398753889,
+          "india_vix_level": -0.0001414721097299749,
+          "log_days_since_rule_change": -0.0010868879512049717,
+          "market_day_return": -0.00031809121862907144,
+          "monthly_expiry": 0.00047102890323162905,
+          "overnight_gap": -0.00010356240510619559,
+          "scheduled_event": -0.00048361940857473515
+        }
+      },
+      "baseline_abs_return_marking_close": {
+        "available": true,
+        "controls": [
+          "overnight_gap",
+          "market_day_return",
+          "india_vix_level",
+          "india_vix_change",
+          "index_intraday_range",
+          "scheduled_event",
+          "monthly_expiry",
+          "log_days_since_rule_change",
+          "before_first_rule_change"
+        ],
+        "controls_dropped_as_constant": [
+          "rebalance_day"
+        ],
+        "dates_dropped_for_missing_controls": [],
+        "hc3_p_values": {
+          "before_first_rule_change": 0.40464155432760807,
+          "index_intraday_range": 9.474498960406066e-24,
+          "india_vix_change": 0.7284070151432226,
+          "india_vix_level": 0.7277308648358057,
+          "log_days_since_rule_change": 0.3017332636572503,
+          "market_day_return": 0.46474715186513194,
+          "monthly_expiry": 0.10900952652532513,
+          "overnight_gap": 0.7090398723664819,
+          "scheduled_event": 0.08739029203014927
+        },
+        "n_population": 103,
+        "n_used": 103,
+        "r_squared": 0.7817383322322311,
+        "residual_label_metrics": {
+          "auroc_vs_unlabeled": 0.38,
+          "bootstrap_ci95_mean_rank_pct": [
+            0.23786407766990292,
+            0.5970873786407767
+          ],
+          "label_dates_missing_from_population": [],
+          "label_rank_percentiles": [
+            0.23786407766990292,
+            0.3155339805825243,
+            0.5970873786407767
+          ],
+          "mean_rank_pct": 0.38349514563106796,
+          "median_rank_pct": 0.3155339805825243,
+          "n_labels": 3,
+          "n_population": 103,
+          "permutation_p": 0.7526247375262474,
+          "recall_at": {
+            "10": 0.0,
+            "20": 0.0,
+            "30": 0.0
+          }
+        },
+        "standardized_coefficients": {
+          "before_first_rule_change": -0.0008140481682053757,
+          "index_intraday_range": 0.0053117548060828195,
+          "india_vix_change": 0.0002529178398753889,
+          "india_vix_level": -0.0001414721097299749,
+          "log_days_since_rule_change": -0.0010868879512049717,
+          "market_day_return": -0.00031809121862907144,
+          "monthly_expiry": 0.00047102890323162905,
+          "overnight_gap": -0.00010356240510619559,
+          "scheduled_event": -0.00048361940857473515
+        }
+      },
+      "baseline_range_intraday": {
+        "available": false,
+        "reason": "the controls reproduce this score exactly"
+      },
+      "baseline_range_marking_close": {
+        "available": false,
+        "reason": "the controls reproduce this score exactly"
+      },
+      "scorecard_intraday": {
+        "available": true,
+        "controls": [
+          "overnight_gap",
+          "market_day_return",
+          "india_vix_level",
+          "india_vix_change",
+          "index_intraday_range",
+          "scheduled_event",
+          "monthly_expiry",
+          "log_days_since_rule_change",
+          "before_first_rule_change"
+        ],
+        "controls_dropped_as_constant": [
+          "rebalance_day"
+        ],
+        "dates_dropped_for_missing_controls": [],
+        "hc3_p_values": {
+          "before_first_rule_change": 0.1142105062937865,
+          "index_intraday_range": 0.0625091240528946,
+          "india_vix_change": 0.34130365656967443,
+          "india_vix_level": 0.4520454941139701,
+          "log_days_since_rule_change": 0.21034493673473165,
+          "market_day_return": 0.0662987259263925,
+          "monthly_expiry": 0.04733093138284002,
+          "overnight_gap": 0.5314047604938527,
+          "scheduled_event": 0.7447875251713754
+        },
+        "n_population": 103,
+        "n_used": 103,
+        "r_squared": 0.18818750553847174,
+        "residual_label_metrics": {
+          "auroc_vs_unlabeled": 0.44166666666666665,
+          "bootstrap_ci95_mean_rank_pct": [
+            0.2902912621359224,
+            0.6074433656957928
+          ],
+          "label_dates_missing_from_population": [],
+          "label_rank_percentiles": [
+            0.6941747572815534,
+            0.0048543689320388345,
+            0.7135922330097088,
+            0.23786407766990292,
+            0.7524271844660194,
+            0.8883495145631068,
+            0.043689320388349516,
+            0.4223300970873786,
+            0.587378640776699,
+            0.9368932038834952,
+            0.38349514563106796,
+            0.13106796116504854,
+            0.18932038834951456,
+            0.03398058252427184,
+            0.7330097087378641
+          ],
+          "mean_rank_pct": 0.45016181229773466,
+          "median_rank_pct": 0.4223300970873786,
+          "n_labels": 15,
+          "n_population": 103,
+          "permutation_p": 0.7636236376362364,
+          "recall_at": {
+            "10": 0.06666666666666667,
+            "20": 0.13333333333333333,
+            "30": 0.3333333333333333
+          }
+        },
+        "standardized_coefficients": {
+          "before_first_rule_change": -0.4288526228392614,
+          "index_intraday_range": 0.23916984143024816,
+          "india_vix_change": 0.16029296165933965,
+          "india_vix_level": 0.06786763514616691,
+          "log_days_since_rule_change": -0.338130617827738,
+          "market_day_return": 0.18151061047395325,
+          "monthly_expiry": -0.12731818476413279,
+          "overnight_gap": 0.03814933035041971,
+          "scheduled_event": 0.04141256843515495
+        }
+      },
+      "scorecard_marking_close": {
+        "available": true,
+        "controls": [
+          "overnight_gap",
+          "market_day_return",
+          "india_vix_level",
+          "india_vix_change",
+          "index_intraday_range",
+          "scheduled_event",
+          "monthly_expiry",
+          "log_days_since_rule_change",
+          "before_first_rule_change"
+        ],
+        "controls_dropped_as_constant": [
+          "rebalance_day"
+        ],
+        "dates_dropped_for_missing_controls": [],
+        "hc3_p_values": {
+          "before_first_rule_change": 0.6470458896578417,
+          "index_intraday_range": 0.9928112823623061,
+          "india_vix_change": 0.9333389332393826,
+          "india_vix_level": 0.08521486649577062,
+          "log_days_since_rule_change": 0.9898345524383375,
+          "market_day_return": 0.2685104870886563,
+          "monthly_expiry": 0.004398680588155971,
+          "overnight_gap": 0.8134561661407176,
+          "scheduled_event": 0.6861508688105669
+        },
+        "n_population": 103,
+        "n_used": 103,
+        "r_squared": 0.16359302320531732,
+        "residual_label_metrics": {
+          "auroc_vs_unlabeled": 0.3833333333333333,
+          "bootstrap_ci95_mean_rank_pct": [
+            0.22815533980582525,
+            0.6359223300970874
+          ],
+          "label_dates_missing_from_population": [],
+          "label_rank_percentiles": [
+            0.22815533980582525,
+            0.6359223300970874,
+            0.2961165048543689
+          ],
+          "mean_rank_pct": 0.3867313915857606,
+          "median_rank_pct": 0.2961165048543689,
+          "n_labels": 3,
+          "n_population": 103,
+          "permutation_p": 0.7422257774222578,
+          "recall_at": {
+            "10": 0.0,
+            "20": 0.0,
+            "30": 0.0
+          }
+        },
+        "standardized_coefficients": {
+          "before_first_rule_change": -0.1853796261057837,
+          "index_intraday_range": 0.0011931906051126859,
+          "india_vix_change": 0.014581376388756905,
+          "india_vix_level": -0.19601858411116227,
+          "log_days_since_rule_change": -0.005260965999860702,
+          "market_day_return": -0.1481312827713929,
+          "monthly_expiry": 0.3739790730732985,
+          "overnight_gap": 0.022227458468676048,
+          "scheduled_event": 0.06701747441510507
+        }
+      }
+    },
     "detector_minus_abs_return": {
       "anomaly_intraday": {
         "ci95": [
@@ -3229,7 +3671,6 @@
           "controls": [
             "overnight_gap",
             "market_day_return",
-            "index_intraday_range",
             "india_vix_level",
             "india_vix_change",
             "scheduled_event",
@@ -3242,64 +3683,62 @@
           ],
           "dates_dropped_for_missing_controls": [],
           "hc3_p_values": {
-            "before_first_rule_change": 0.21193454980853899,
-            "index_intraday_range": 0.15525268061586708,
-            "india_vix_change": 0.363611993911405,
-            "india_vix_level": 0.33789110551303014,
-            "log_days_since_rule_change": 0.356543851600976,
-            "market_day_return": 0.2354853625653438,
-            "monthly_expiry": 0.23978739806649962,
-            "overnight_gap": 0.44446591533491187,
-            "scheduled_event": 0.9492067729321202
+            "before_first_rule_change": 0.25973057983335224,
+            "india_vix_change": 0.40339073869593367,
+            "india_vix_level": 0.19928418637865297,
+            "log_days_since_rule_change": 0.38496341712352333,
+            "market_day_return": 0.42650659086834564,
+            "monthly_expiry": 0.23087190943700087,
+            "overnight_gap": 0.34090625949216946,
+            "scheduled_event": 0.9367698506608356
           },
           "n_population": 103,
           "n_used": 103,
-          "r_squared": 0.1970729501798606,
+          "r_squared": 0.1364832265453637,
           "residual_label_metrics": {
-            "auroc_vs_unlabeled": 0.39545454545454545,
+            "auroc_vs_unlabeled": 0.44090909090909086,
             "bootstrap_ci95_mean_rank_pct": [
-              0.2553398058252428,
-              0.5725080906148866
+              0.28511326860841424,
+              0.6158576051779935
             ],
             "label_dates_missing_from_population": [],
             "label_rank_percentiles": [
-              0.6359223300970874,
-              0.043689320388349516,
-              0.4029126213592233,
-              0.16019417475728157,
+              0.6941747572815534,
+              0.11165048543689321,
+              0.38349514563106796,
+              0.2669902912621359,
+              0.6650485436893204,
+              0.7135922330097088,
               0.529126213592233,
-              0.587378640776699,
-              0.3640776699029126,
-              0.46116504854368934,
-              0.9368932038834952,
+              0.23786407766990292,
               0.9466019417475728,
-              0.13106796116504854,
-              0.09223300970873786,
+              0.9368932038834952,
+              0.05339805825242718,
               0.03398058252427184,
-              0.024271844660194174,
-              0.8106796116504854
+              0.0048543689320388345,
+              0.28640776699029125,
+              0.8786407766990292
             ],
-            "mean_rank_pct": 0.41067961165048544,
-            "median_rank_pct": 0.4029126213592233,
+            "mean_rank_pct": 0.44951456310679616,
+            "median_rank_pct": 0.38349514563106796,
             "n_labels": 15,
             "n_population": 103,
-            "permutation_p": 0.9053094690530947,
+            "permutation_p": 0.7689231076892311,
             "recall_at": {
               "10": 0.13333333333333333,
               "20": 0.2,
-              "30": 0.2
+              "30": 0.26666666666666666
             }
           },
           "standardized_coefficients": {
-            "before_first_rule_change": -2.635026075323131,
-            "index_intraday_range": 2.0952511951235353,
-            "india_vix_change": 1.6952158136425142,
-            "india_vix_level": 0.9018930765101763,
-            "log_days_since_rule_change": -1.946712928019251,
-            "market_day_return": 1.2824752439671872,
-            "monthly_expiry": -0.7403501746564001,
-            "overnight_gap": -1.0954140733509283,
-            "scheduled_event": -0.04657455932168964
+            "before_first_rule_change": -2.3274012130136383,
+            "india_vix_change": 0.5597102847849456,
+            "india_vix_level": 1.3420258990277711,
+            "log_days_since_rule_change": -1.8214773237867452,
+            "market_day_return": 0.7811006441124354,
+            "monthly_expiry": -0.8072180289239418,
+            "overnight_gap": -1.6374839349854506,
+            "scheduled_event": -0.055005120786344265
           }
         },
         "cross_index_placebo": {
@@ -3353,7 +3792,6 @@
           "controls": [
             "overnight_gap",
             "market_day_return",
-            "index_intraday_range",
             "india_vix_level",
             "india_vix_change",
             "scheduled_event",
@@ -3366,36 +3804,35 @@
           ],
           "dates_dropped_for_missing_controls": [],
           "hc3_p_values": {
-            "before_first_rule_change": 0.12486640497504041,
-            "index_intraday_range": 0.5963754770068463,
-            "india_vix_change": 0.7274281522496635,
-            "india_vix_level": 0.24771922203094499,
-            "log_days_since_rule_change": 0.29198159555951764,
-            "market_day_return": 0.15444970066566957,
-            "monthly_expiry": 0.015103965350831002,
-            "overnight_gap": 0.994912692234977,
-            "scheduled_event": 0.785655040053069
+            "before_first_rule_change": 0.13075844158097635,
+            "india_vix_change": 0.8949238031626118,
+            "india_vix_level": 0.3100030904417511,
+            "log_days_since_rule_change": 0.29602414432167323,
+            "market_day_return": 0.1078743078772357,
+            "monthly_expiry": 0.0158531699900527,
+            "overnight_gap": 0.8614972187314601,
+            "scheduled_event": 0.7852611575705918
           },
           "n_population": 103,
           "n_used": 103,
-          "r_squared": 0.19161576170330363,
+          "r_squared": 0.18933369713037707,
           "residual_label_metrics": {
-            "auroc_vs_unlabeled": 0.5366666666666666,
+            "auroc_vs_unlabeled": 0.5166666666666666,
             "bootstrap_ci95_mean_rank_pct": [
               0.4320388349514563,
-              0.6067961165048543
+              0.587378640776699
             ],
             "label_dates_missing_from_population": [],
             "label_rank_percentiles": [
-              0.6067961165048543,
+              0.587378640776699,
               0.4320388349514563,
-              0.5679611650485437
+              0.529126213592233
             ],
-            "mean_rank_pct": 0.5355987055016181,
-            "median_rank_pct": 0.5679611650485437,
+            "mean_rank_pct": 0.5161812297734628,
+            "median_rank_pct": 0.529126213592233,
             "n_labels": 3,
             "n_population": 103,
-            "permutation_p": 0.43655634436556345,
+            "permutation_p": 0.4781521847815218,
             "recall_at": {
               "10": 0.0,
               "20": 0.0,
@@ -3403,15 +3840,14 @@
             }
           },
           "standardized_coefficients": {
-            "before_first_rule_change": -5.4529473683540735,
-            "index_intraday_range": 0.5173985296771406,
-            "india_vix_change": 0.43622856165331547,
-            "india_vix_level": -0.976747465690807,
-            "log_days_since_rule_change": -3.7810162772219646,
-            "market_day_return": -1.7453546689149173,
-            "monthly_expiry": 2.646699439854391,
-            "overnight_gap": -0.0053153868828646755,
-            "scheduled_event": 0.31694390465940286
+            "before_first_rule_change": -5.376982896017054,
+            "india_vix_change": 0.1558283440381042,
+            "india_vix_level": -0.8680616547659625,
+            "log_days_since_rule_change": -3.7500907644987493,
+            "market_day_return": -1.8691634424815704,
+            "monthly_expiry": 2.6301871812950273,
+            "overnight_gap": -0.13917339400141326,
+            "scheduled_event": 0.31486207307934627
           }
         },
         "cross_index_placebo": {
@@ -3453,7 +3889,6 @@
           "controls": [
             "overnight_gap",
             "market_day_return",
-            "index_intraday_range",
             "india_vix_level",
             "india_vix_change",
             "scheduled_event",
@@ -3466,64 +3901,62 @@
           ],
           "dates_dropped_for_missing_controls": [],
           "hc3_p_values": {
-            "before_first_rule_change": 0.40464155432760707,
-            "index_intraday_range": 9.474498960410216e-24,
-            "india_vix_change": 0.728407015143223,
-            "india_vix_level": 0.727730864835803,
-            "log_days_since_rule_change": 0.3017332636572493,
-            "market_day_return": 0.4647471518651314,
-            "monthly_expiry": 0.10900952652532576,
-            "overnight_gap": 0.7090398723664868,
-            "scheduled_event": 0.08739029203014967
+            "before_first_rule_change": 0.9837222413462452,
+            "india_vix_change": 0.521169615385898,
+            "india_vix_level": 0.10689914471659316,
+            "log_days_since_rule_change": 0.6498779273104105,
+            "market_day_return": 0.17250853456144855,
+            "monthly_expiry": 0.5865301321108445,
+            "overnight_gap": 0.08262688102191931,
+            "scheduled_event": 0.13943170899254637
           },
           "n_population": 103,
           "n_used": 103,
-          "r_squared": 0.7817383322322311,
+          "r_squared": 0.21031605448623514,
           "residual_label_metrics": {
-            "auroc_vs_unlabeled": 0.6325757575757576,
+            "auroc_vs_unlabeled": 0.6856060606060606,
             "bootstrap_ci95_mean_rank_pct": [
-              0.4799352750809061,
-              0.7369093851132684
+              0.5103559870550162,
+              0.7925728155339804
             ],
             "label_dates_missing_from_population": [],
             "label_rank_percentiles": [
-              0.13106796116504854,
-              0.7912621359223301,
-              0.22815533980582525,
-              0.6067961165048543,
-              0.8398058252427184,
-              0.3737864077669903,
+              0.38349514563106796,
+              0.9077669902912622,
+              0.33495145631067963,
+              0.8300970873786407,
+              0.8592233009708737,
+              0.7524271844660194,
+              0.9174757281553398,
+              0.23786407766990292,
+              0.8495145631067961,
+              0.8786407766990292,
+              0.5776699029126213,
+              0.25728155339805825,
+              0.21844660194174756,
               0.9757281553398058,
-              0.6941747572815534,
-              0.24757281553398058,
-              0.8689320388349514,
-              0.9466019417475728,
-              0.6844660194174758,
-              0.6553398058252428,
-              0.49029126213592233,
-              0.6650485436893204
+              0.8980582524271845
             ],
-            "mean_rank_pct": 0.6132686084142396,
-            "median_rank_pct": 0.6650485436893204,
+            "mean_rank_pct": 0.6585760517799352,
+            "median_rank_pct": 0.8300970873786407,
             "n_labels": 15,
             "n_population": 103,
-            "permutation_p": 0.050994900509949,
+            "permutation_p": 0.0103989601039896,
             "recall_at": {
-              "10": 0.13333333333333333,
-              "20": 0.26666666666666666,
-              "30": 0.3333333333333333
+              "10": 0.2,
+              "20": 0.5333333333333333,
+              "30": 0.6
             }
           },
           "standardized_coefficients": {
-            "before_first_rule_change": -0.0008140481682053789,
-            "index_intraday_range": 0.00531175480608282,
-            "india_vix_change": 0.00025291783987538996,
-            "india_vix_level": -0.0001414721097299765,
-            "log_days_since_rule_change": -0.0010868879512049745,
-            "market_day_return": -0.0003180912186290717,
-            "monthly_expiry": 0.0004710289032316289,
-            "overnight_gap": -0.0001035624051061936,
-            "scheduled_event": -0.00048361940857473504
+            "before_first_rule_change": -3.417612009675331e-05,
+            "india_vix_change": -0.002625747479242674,
+            "india_vix_level": 0.0009743261490963607,
+            "log_days_since_rule_change": -0.0007693981799436901,
+            "market_day_return": -0.0015891459478303113,
+            "monthly_expiry": 0.000301509541016379,
+            "overnight_gap": -0.0014777853142596078,
+            "scheduled_event": -0.0005049920609240503
           }
         },
         "cross_index_placebo": {
@@ -3577,7 +4010,6 @@
           "controls": [
             "overnight_gap",
             "market_day_return",
-            "index_intraday_range",
             "india_vix_level",
             "india_vix_change",
             "scheduled_event",
@@ -3590,36 +4022,35 @@
           ],
           "dates_dropped_for_missing_controls": [],
           "hc3_p_values": {
-            "before_first_rule_change": 0.40464155432760707,
-            "index_intraday_range": 9.474498960410216e-24,
-            "india_vix_change": 0.728407015143223,
-            "india_vix_level": 0.727730864835803,
-            "log_days_since_rule_change": 0.3017332636572493,
-            "market_day_return": 0.4647471518651314,
-            "monthly_expiry": 0.10900952652532576,
-            "overnight_gap": 0.7090398723664868,
-            "scheduled_event": 0.08739029203014967
+            "before_first_rule_change": 0.9837222413462452,
+            "india_vix_change": 0.521169615385898,
+            "india_vix_level": 0.10689914471659316,
+            "log_days_since_rule_change": 0.6498779273104105,
+            "market_day_return": 0.17250853456144855,
+            "monthly_expiry": 0.5865301321108445,
+            "overnight_gap": 0.08262688102191931,
+            "scheduled_event": 0.13943170899254637
           },
           "n_population": 103,
           "n_used": 103,
-          "r_squared": 0.7817383322322311,
+          "r_squared": 0.21031605448623514,
           "residual_label_metrics": {
-            "auroc_vs_unlabeled": 0.38,
+            "auroc_vs_unlabeled": 0.26,
             "bootstrap_ci95_mean_rank_pct": [
-              0.23786407766990292,
-              0.5970873786407767
+              0.11165048543689321,
+              0.5
             ],
             "label_dates_missing_from_population": [],
             "label_rank_percentiles": [
-              0.23786407766990292,
-              0.3155339805825243,
-              0.5970873786407767
+              0.11165048543689321,
+              0.18932038834951456,
+              0.5
             ],
-            "mean_rank_pct": 0.38349514563106796,
-            "median_rank_pct": 0.3155339805825243,
+            "mean_rank_pct": 0.2669902912621359,
+            "median_rank_pct": 0.18932038834951456,
             "n_labels": 3,
             "n_population": 103,
-            "permutation_p": 0.7526247375262474,
+            "permutation_p": 0.9184081591840816,
             "recall_at": {
               "10": 0.0,
               "20": 0.0,
@@ -3627,15 +4058,14 @@
             }
           },
           "standardized_coefficients": {
-            "before_first_rule_change": -0.0008140481682053789,
-            "index_intraday_range": 0.00531175480608282,
-            "india_vix_change": 0.00025291783987538996,
-            "india_vix_level": -0.0001414721097299765,
-            "log_days_since_rule_change": -0.0010868879512049745,
-            "market_day_return": -0.0003180912186290717,
-            "monthly_expiry": 0.0004710289032316289,
-            "overnight_gap": -0.0001035624051061936,
-            "scheduled_event": -0.00048361940857473504
+            "before_first_rule_change": -3.417612009675331e-05,
+            "india_vix_change": -0.002625747479242674,
+            "india_vix_level": 0.0009743261490963607,
+            "log_days_since_rule_change": -0.0007693981799436901,
+            "market_day_return": -0.0015891459478303113,
+            "monthly_expiry": 0.000301509541016379,
+            "overnight_gap": -0.0014777853142596078,
+            "scheduled_event": -0.0005049920609240503
           }
         },
         "cross_index_placebo": {
@@ -3677,7 +4107,6 @@
           "controls": [
             "overnight_gap",
             "market_day_return",
-            "index_intraday_range",
             "india_vix_level",
             "india_vix_change",
             "scheduled_event",
@@ -3690,64 +4119,62 @@
           ],
           "dates_dropped_for_missing_controls": [],
           "hc3_p_values": {
-            "before_first_rule_change": 0.15591184988702494,
-            "index_intraday_range": 0.0,
-            "india_vix_change": 0.699585286434977,
-            "india_vix_level": 0.11469903255790206,
-            "log_days_since_rule_change": 0.580520460044105,
-            "market_day_return": 0.2870930974108179,
-            "monthly_expiry": 0.023278094994171054,
-            "overnight_gap": 0.21754859362346357,
-            "scheduled_event": 0.5351591993538056
+            "before_first_rule_change": 0.5267962530212948,
+            "india_vix_change": 0.4118456895676208,
+            "india_vix_level": 0.0648827682967474,
+            "log_days_since_rule_change": 0.8139531116857794,
+            "market_day_return": 0.1627001374458692,
+            "monthly_expiry": 0.7217885420022809,
+            "overnight_gap": 0.1072134397772912,
+            "scheduled_event": 0.9362861391174556
           },
           "n_population": 103,
           "n_used": 103,
-          "r_squared": 1.0,
+          "r_squared": 0.3081977195703184,
           "residual_label_metrics": {
-            "auroc_vs_unlabeled": 0.5041666666666667,
+            "auroc_vs_unlabeled": 0.6356060606060606,
             "bootstrap_ci95_mean_rank_pct": [
-              0.37411003236245943,
-              0.6427184466019418
+              0.43592233009708736,
+              0.7770226537216829
             ],
             "label_dates_missing_from_population": [],
             "label_rank_percentiles": [
-              0.3932038834951456,
-              0.2912621359223301,
-              0.5145631067961165,
-              0.5145631067961165,
-              0.2912621359223301,
-              0.3932038834951456,
-              0.3932038834951456,
-              0.7621359223300971,
-              0.2912621359223301,
               0.6262135922330098,
-              0.7135922330097088,
-              0.9757281553398058,
-              0.9951456310679612,
-              0.0048543689320388345,
-              0.3932038834951456
+              0.8980582524271845,
+              0.5,
+              0.8495145631067961,
+              0.7524271844660194,
+              0.8106796116504854,
+              0.7912621359223301,
+              0.06310679611650485,
+              0.9368932038834952,
+              0.8009708737864077,
+              0.1407766990291262,
+              0.09223300970873786,
+              0.0825242718446602,
+              0.9854368932038835,
+              0.9077669902912622
             ],
-            "mean_rank_pct": 0.5035598705501617,
-            "median_rank_pct": 0.3932038834951456,
+            "mean_rank_pct": 0.6158576051779936,
+            "median_rank_pct": 0.7912621359223301,
             "n_labels": 15,
             "n_population": 103,
-            "permutation_p": 0.4861513848615138,
+            "permutation_p": 0.045295470452954706,
             "recall_at": {
-              "10": 0.13333333333333333,
-              "20": 0.13333333333333333,
-              "30": 0.23809523809523808
+              "10": 0.2,
+              "20": 0.4,
+              "30": 0.6
             }
           },
           "standardized_coefficients": {
-            "before_first_rule_change": 2.927345865710862e-18,
-            "index_intraday_range": 0.007471940170204793,
-            "india_vix_change": 1.3552527156068805e-18,
-            "india_vix_level": -3.076423664427619e-18,
-            "log_days_since_rule_change": 1.2468324983583301e-18,
-            "market_day_return": -8.775261333554552e-19,
-            "monthly_expiry": -1.6805133673525319e-18,
-            "overnight_gap": 8.673617379884035e-19,
-            "scheduled_event": 7.386127300057499e-19
+            "before_first_rule_change": 0.001097030547646833,
+            "india_vix_change": -0.004049361429458701,
+            "india_vix_level": 0.0015695712878956022,
+            "log_days_since_rule_change": 0.0004466065664024466,
+            "market_day_return": -0.001787967486520959,
+            "monthly_expiry": -0.0002384595257885633,
+            "overnight_gap": -0.0019330921197568136,
+            "scheduled_event": -3.0064486306821712e-05
           }
         },
         "cross_index_placebo": {
@@ -3801,7 +4228,6 @@
           "controls": [
             "overnight_gap",
             "market_day_return",
-            "index_intraday_range",
             "india_vix_level",
             "india_vix_change",
             "scheduled_event",
@@ -3814,52 +4240,50 @@
           ],
           "dates_dropped_for_missing_controls": [],
           "hc3_p_values": {
-            "before_first_rule_change": 0.15591184988702494,
-            "index_intraday_range": 0.0,
-            "india_vix_change": 0.699585286434977,
-            "india_vix_level": 0.11469903255790206,
-            "log_days_since_rule_change": 0.580520460044105,
-            "market_day_return": 0.2870930974108179,
-            "monthly_expiry": 0.023278094994171054,
-            "overnight_gap": 0.21754859362346357,
-            "scheduled_event": 0.5351591993538056
+            "before_first_rule_change": 0.5267962530212948,
+            "india_vix_change": 0.4118456895676208,
+            "india_vix_level": 0.0648827682967474,
+            "log_days_since_rule_change": 0.8139531116857794,
+            "market_day_return": 0.1627001374458692,
+            "monthly_expiry": 0.7217885420022809,
+            "overnight_gap": 0.1072134397772912,
+            "scheduled_event": 0.9362861391174556
           },
           "n_population": 103,
           "n_used": 103,
-          "r_squared": 1.0,
+          "r_squared": 0.3081977195703184,
           "residual_label_metrics": {
-            "auroc_vs_unlabeled": 0.7949999999999999,
+            "auroc_vs_unlabeled": 0.2633333333333333,
             "bootstrap_ci95_mean_rank_pct": [
-              0.7135922330097088,
-              0.9320388349514563
+              0.18932038834951456,
+              0.4029126213592233
             ],
             "label_dates_missing_from_population": [],
             "label_rank_percentiles": [
-              0.7135922330097088,
-              0.9320388349514563,
-              0.7135922330097088
+              0.18932038834951456,
+              0.21844660194174756,
+              0.4029126213592233
             ],
-            "mean_rank_pct": 0.7864077669902912,
-            "median_rank_pct": 0.7135922330097088,
+            "mean_rank_pct": 0.2702265372168285,
+            "median_rank_pct": 0.21844660194174756,
             "n_labels": 3,
             "n_population": 103,
-            "permutation_p": 0.0392960703929607,
+            "permutation_p": 0.9175082491750824,
             "recall_at": {
-              "10": 0.3333333333333333,
-              "20": 0.3333333333333333,
-              "30": 0.7142857142857143
+              "10": 0.0,
+              "20": 0.0,
+              "30": 0.0
             }
           },
           "standardized_coefficients": {
-            "before_first_rule_change": 2.927345865710862e-18,
-            "index_intraday_range": 0.007471940170204793,
-            "india_vix_change": 1.3552527156068805e-18,
-            "india_vix_level": -3.076423664427619e-18,
-            "log_days_since_rule_change": 1.2468324983583301e-18,
-            "market_day_return": -8.775261333554552e-19,
-            "monthly_expiry": -1.6805133673525319e-18,
-            "overnight_gap": 8.673617379884035e-19,
-            "scheduled_event": 7.386127300057499e-19
+            "before_first_rule_change": 0.001097030547646833,
+            "india_vix_change": -0.004049361429458701,
+            "india_vix_level": 0.0015695712878956022,
+            "log_days_since_rule_change": 0.0004466065664024466,
+            "market_day_return": -0.001787967486520959,
+            "monthly_expiry": -0.0002384595257885633,
+            "overnight_gap": -0.0019330921197568136,
+            "scheduled_event": -3.0064486306821712e-05
           }
         },
         "cross_index_placebo": {
@@ -3901,7 +4325,6 @@
           "controls": [
             "overnight_gap",
             "market_day_return",
-            "index_intraday_range",
             "india_vix_level",
             "india_vix_change",
             "scheduled_event",
@@ -3914,64 +4337,62 @@
           ],
           "dates_dropped_for_missing_controls": [],
           "hc3_p_values": {
-            "before_first_rule_change": 0.11421050629378673,
-            "index_intraday_range": 0.06250912405289497,
-            "india_vix_change": 0.34130365656967465,
-            "india_vix_level": 0.45204549411397055,
-            "log_days_since_rule_change": 0.21034493673473198,
-            "market_day_return": 0.06629872592639262,
-            "monthly_expiry": 0.04733093138283993,
-            "overnight_gap": 0.5314047604938501,
-            "scheduled_event": 0.7447875251713749
+            "before_first_rule_change": 0.13769539386879312,
+            "india_vix_change": 0.6868742080706123,
+            "india_vix_level": 0.24401680019525152,
+            "log_days_since_rule_change": 0.22468100890760245,
+            "market_day_return": 0.18975152731363754,
+            "monthly_expiry": 0.05302985932914936,
+            "overnight_gap": 0.7209205804777434,
+            "scheduled_event": 0.7428427720175932
           },
           "n_population": 103,
           "n_used": 103,
-          "r_squared": 0.18818750553847174,
+          "r_squared": 0.10834232851535841,
           "residual_label_metrics": {
-            "auroc_vs_unlabeled": 0.44166666666666665,
+            "auroc_vs_unlabeled": 0.4606060606060606,
             "bootstrap_ci95_mean_rank_pct": [
-              0.2902912621359224,
-              0.6074433656957928
+              0.2948220064724919,
+              0.6288187702265372
             ],
             "label_dates_missing_from_population": [],
             "label_rank_percentiles": [
-              0.6941747572815534,
-              0.0048543689320388345,
+              0.6747572815533981,
+              0.014563106796116505,
               0.7135922330097088,
-              0.23786407766990292,
-              0.7524271844660194,
-              0.8883495145631068,
-              0.043689320388349516,
-              0.4223300970873786,
-              0.587378640776699,
-              0.9368932038834952,
-              0.38349514563106796,
-              0.13106796116504854,
-              0.18932038834951456,
+              0.441747572815534,
+              0.7718446601941747,
+              0.8980582524271845,
+              0.07281553398058252,
+              0.22815533980582525,
+              0.6941747572815534,
+              0.9271844660194175,
+              0.1796116504854369,
               0.03398058252427184,
-              0.7330097087378641
+              0.06310679611650485,
+              0.46116504854368934,
+              0.8203883495145631
             ],
-            "mean_rank_pct": 0.45016181229773466,
-            "median_rank_pct": 0.4223300970873786,
+            "mean_rank_pct": 0.4663430420711974,
+            "median_rank_pct": 0.46116504854368934,
             "n_labels": 15,
             "n_population": 103,
-            "permutation_p": 0.7636236376362364,
+            "permutation_p": 0.6866313368663134,
             "recall_at": {
               "10": 0.06666666666666667,
-              "20": 0.13333333333333333,
+              "20": 0.2,
               "30": 0.3333333333333333
             }
           },
           "standardized_coefficients": {
-            "before_first_rule_change": -0.42885262283926173,
-            "index_intraday_range": 0.23916984143024828,
-            "india_vix_change": 0.16029296165933993,
-            "india_vix_level": 0.06786763514616685,
-            "log_days_since_rule_change": -0.33813061782773784,
-            "market_day_return": 0.1815106104739532,
-            "monthly_expiry": -0.12731818476413292,
-            "overnight_gap": 0.03814933035041994,
-            "scheduled_event": 0.04141256843515509
+            "before_first_rule_change": -0.39373769737839065,
+            "india_vix_change": 0.0306766760740584,
+            "india_vix_level": 0.11810814932163974,
+            "log_days_since_rule_change": -0.32383515784879985,
+            "market_day_return": 0.12427943751316423,
+            "monthly_expiry": -0.13495105195407656,
+            "overnight_gap": -0.023727146872446772,
+            "scheduled_event": 0.04045023224684411
           }
         },
         "cross_index_placebo": {
@@ -4025,7 +4446,6 @@
           "controls": [
             "overnight_gap",
             "market_day_return",
-            "index_intraday_range",
             "india_vix_level",
             "india_vix_change",
             "scheduled_event",
@@ -4038,36 +4458,35 @@
           ],
           "dates_dropped_for_missing_controls": [],
           "hc3_p_values": {
-            "before_first_rule_change": 0.6470458896578427,
-            "index_intraday_range": 0.9928112823623066,
-            "india_vix_change": 0.9333389332393841,
-            "india_vix_level": 0.08521486649577077,
-            "log_days_since_rule_change": 0.989834552438339,
-            "market_day_return": 0.26851048708865566,
-            "monthly_expiry": 0.004398680588155981,
-            "overnight_gap": 0.8134561661407187,
-            "scheduled_event": 0.6861508688105679
+            "before_first_rule_change": 0.642793169522129,
+            "india_vix_change": 0.9204527602413158,
+            "india_vix_level": 0.0858096544985257,
+            "log_days_since_rule_change": 0.9898737005853617,
+            "market_day_return": 0.2722923790136076,
+            "monthly_expiry": 0.003902142444431129,
+            "overnight_gap": 0.7837630662579961,
+            "scheduled_event": 0.6857271527715685
           },
           "n_population": 103,
           "n_used": 103,
-          "r_squared": 0.16359302320531732,
+          "r_squared": 0.16359219914910939,
           "residual_label_metrics": {
-            "auroc_vs_unlabeled": 0.3833333333333333,
+            "auroc_vs_unlabeled": 0.38,
             "bootstrap_ci95_mean_rank_pct": [
-              0.22815533980582525,
+              0.21844660194174756,
               0.6359223300970874
             ],
             "label_dates_missing_from_population": [],
             "label_rank_percentiles": [
-              0.22815533980582525,
+              0.21844660194174756,
               0.6359223300970874,
               0.2961165048543689
             ],
-            "mean_rank_pct": 0.3867313915857606,
+            "mean_rank_pct": 0.383495145631068,
             "median_rank_pct": 0.2961165048543689,
             "n_labels": 3,
             "n_population": 103,
-            "permutation_p": 0.7422257774222578,
+            "permutation_p": 0.7477252274772522,
             "recall_at": {
               "10": 0.0,
               "20": 0.0,
@@ -4075,15 +4494,14 @@
             }
           },
           "standardized_coefficients": {
-            "before_first_rule_change": -0.1853796261057833,
-            "index_intraday_range": 0.0011931906051125974,
-            "india_vix_change": 0.014581376388756583,
-            "india_vix_level": -0.1960185841111624,
-            "log_days_since_rule_change": -0.005260965999859985,
-            "market_day_return": -0.14813128277139323,
-            "monthly_expiry": 0.37397907307329875,
-            "overnight_gap": 0.022227458468675913,
-            "scheduled_event": 0.0670174744151049
+            "before_first_rule_change": -0.1852044418145337,
+            "india_vix_change": 0.013934735770085284,
+            "india_vix_level": -0.19576794001175707,
+            "log_days_since_rule_change": -0.0051896476077051635,
+            "market_day_return": -0.14841680245685177,
+            "monthly_expiry": 0.37394099358398414,
+            "overnight_gap": 0.021918763898916296,
+            "scheduled_event": 0.06701267343145297
           }
         },
         "cross_index_placebo": {

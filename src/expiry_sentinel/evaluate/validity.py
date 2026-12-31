@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Sequence
 from datetime import date
 
 import numpy as np
@@ -62,22 +62,22 @@ def cross_index_placebo(
 CONTINUOUS_CONTROLS = (
     "overnight_gap",
     "market_day_return",
-    "index_intraday_range",
     "india_vix_level",
     "india_vix_change",
 )
 
 
-def control_matrix(df: pl.DataFrame) -> pl.DataFrame:
+def control_matrix(df: pl.DataFrame, extra: Sequence[str] = ()) -> pl.DataFrame:
     """Every pre-registered section-7 control that was collected, as numeric columns.
 
     Days since the last expiry-rule change are undefined before the first documented change, so they
-    enter as `log1p(days)` plus an indicator for "no documented change yet".
+    enter as `log1p(days)` plus an indicator for "no documented change yet". `extra` adds unregistered
+    columns, for exploratory use only.
     """
 
     days = pl.col("control_days_since_expiry_rule_change").cast(pl.Float64)
     return df.select(
-        *[pl.col(c).cast(pl.Float64) for c in CONTINUOUS_CONTROLS],
+        *[pl.col(c).cast(pl.Float64) for c in (*CONTINUOUS_CONTROLS, *extra)],
         (pl.col("control_event_flags") != "").cast(pl.Float64).alias("scheduled_event"),
         pl.col("control_rebalance_day").cast(pl.Float64).alias("rebalance_day"),
         (pl.col("control_expiry_type") == "monthly").cast(pl.Float64).alias("monthly_expiry"),
@@ -92,15 +92,17 @@ def confound_residual_evaluation(
     label_dates: Iterable[date],
     *,
     n_permutations: int = 10_000,
+    extra_controls: Sequence[str] = (),
 ) -> dict[str, object]:
     """Regress scores on the recorded controls and re-rank the residuals.
 
     Rows lost to missing controls are counted and named, because silently dropping them once removed a
-    third of the sample.
+    third of the sample. A score that the controls reproduce exactly has no residual to rank: what is left
+    is rounding noise that differs between machines.
     """
 
     label_dates = list(label_dates)
-    controls = control_matrix(df)
+    controls = control_matrix(df, extra_controls)
     y_all = df.get_column(score_column).cast(pl.Float64).fill_null(np.nan).to_numpy()
     x_all = controls.fill_null(np.nan).to_numpy()
     finite = np.isfinite(y_all) & np.isfinite(x_all).all(axis=1)
@@ -112,6 +114,8 @@ def confound_residual_evaluation(
     x = x_all[finite][:, varying]
     x = (x - x.mean(axis=0)) / x.std(axis=0)
     fit = sm.OLS(y_all[finite], sm.add_constant(x, has_constant="add")).fit(cov_type="HC3")
+    if fit.rsquared > 1 - 1e-9:
+        return {"available": False, "reason": "the controls reproduce this score exactly"}
     dates = [d for d, keep in zip(all_dates, finite, strict=True) if keep]
     result = label_metrics(dates, np.asarray(fit.resid).tolist(), label_dates, n_permutations=n_permutations)
     return {

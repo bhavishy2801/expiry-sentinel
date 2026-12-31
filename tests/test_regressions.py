@@ -106,6 +106,13 @@ def test_confound_check_reports_rows_it_cannot_use():
     assert result["dates_dropped_for_missing_controls"] == [DAYS[4].isoformat()]
     assert {"scheduled_event", "monthly_expiry", "log_days_since_rule_change"} <= set(result["controls"])
     assert result["controls_dropped_as_constant"] == ["rebalance_day"]
+    # The high-low range is a baseline score, not a registered control. Regressing it on itself leaves
+    # rounding noise, which once ranked differently on Windows and Linux.
+    assert "index_intraday_range" not in result["controls"]
+    itself = confound_residual_evaluation(
+        df, "index_intraday_range", DAYS[10:14], n_permutations=10, extra_controls=["index_intraday_range"]
+    )
+    assert itself == {"available": False, "reason": "the controls reproduce this score exactly"}
 
 
 def test_recall_does_not_depend_on_calendar_order_of_ties():

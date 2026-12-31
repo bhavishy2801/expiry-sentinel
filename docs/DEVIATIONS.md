@@ -46,6 +46,7 @@ the headline metrics before and after.
 | Non-expiry placebo counted ties as wins, and most scores are zero | Mid-rank percentiles |
 | Confound check silently used 68 of 103 days because one unpriced stock erased the market return | Unpriced stocks are dropped from the average; unused rows are listed |
 | Most registered controls were left out of the confound regression | All collected controls enter |
+| The confound regression also controlled for the day's high-low range, which is not a registered control and is itself one of the baselines. For that baseline the residuals were pure rounding noise, so its result was meaningless and differed between Windows and Linux. Version 1.1 first kept this error; the Linux CI run exposed it | Only registered controls enter. A score that the controls reproduce exactly is reported as unavailable |
 | Weight estimates depended on which days had been processed before | Exact solver without a starting point |
 | Short evening and test sessions were treated as the previous or next trading day | Only sessions with at least half their bars count |
 | One approximate set of RBI dates was repeated for three years | Dates taken from the RBI schedules |
@@ -60,6 +61,8 @@ the headline metrics before and after.
 - Circular-shift and label-window permutation tests, which respect the clustering of labels in time.
 - Out-of-fold classifier scores for every day, with a permutation test that refits the model.
 - Bootstrap interval for each detector's difference from the absolute-return baseline.
+- Confound regression with the day's high-low range added, as in version 1.0. It is kept because removing
+  that control strengthens the absolute-return baseline.
 - Flagged-day counts with Benjamini-Hochberg correction.
 - Injection with random direction and timing on every expiry day.
 - Scorecard threshold sensitivity, and the comparison before and after 3 July 2025.

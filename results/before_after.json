@@ -71,11 +71,11 @@
       "why": "One unpriced stock no longer erases the day's market return."
     },
     {
-      "all_fixes": 0.45016181229773466,
-      "evaluation_fixes_only": 0.43382352941176466,
+      "all_fixes": 0.4663430420711974,
+      "evaluation_fixes_only": 0.47163865546218486,
       "metric": "scorecard_intraday: mean rank after controls",
       "published_v1": 0.5126050420168068,
-      "why": "All days and all collected controls are used."
+      "why": "All days and all collected registered controls are used; the unregistered range control is removed."
     },
     {
       "all_fixes": 0.0,

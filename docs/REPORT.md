@@ -46,25 +46,27 @@ same ranking and one row is shown.
 ### Registered validity checks
 
 The second column says where the alleged days fall among ordinary trading days (0.5 = typical). The last
-column ranks the residuals after regressing each score on 9 recorded controls, using
+column ranks the residuals after regressing each score on 8 recorded controls, using
 103 of 103 days.
 
 | Score | Labels | Percentile among ordinary days | Mean rank on NIFTY, same dates | Mean rank after controls |
 |---|---|---:|---:|---:|
-| anomaly | intraday | 0.49 | 0.63 (p = 0.03) | 0.41 (p = 0.91) |
-| anomaly | close | 0.45 | 0.33 (p = 0.85) | 0.54 (p = 0.44) |
-| baseline abs return | intraday | 0.71 | 0.59 (p = 0.09) | 0.61 (p = 0.05) |
-| baseline abs return | close | 0.25 | 0.51 (p = 0.47) | 0.38 (p = 0.75) |
-| baseline range | intraday | 0.59 | 0.52 (p = 0.40) | 0.50 (p = 0.49) |
-| baseline range | close | 0.24 | 0.56 (p = 0.36) | 0.79 (p = 0.04) |
-| scorecard | intraday | 0.50 | 0.52 (p = 0.36) | 0.45 (p = 0.76) |
-| scorecard | close | 0.34 | 0.40 (p = 0.83) | 0.39 (p = 0.74) |
+| anomaly | intraday | 0.49 | 0.63 (p = 0.03) | 0.45 (p = 0.77) |
+| anomaly | close | 0.45 | 0.33 (p = 0.85) | 0.52 (p = 0.48) |
+| baseline abs return | intraday | 0.71 | 0.59 (p = 0.09) | 0.66 (p = 0.01) |
+| baseline abs return | close | 0.25 | 0.51 (p = 0.47) | 0.27 (p = 0.92) |
+| baseline range | intraday | 0.59 | 0.52 (p = 0.40) | 0.62 (p = 0.05) |
+| baseline range | close | 0.24 | 0.56 (p = 0.36) | 0.27 (p = 0.92) |
+| scorecard | intraday | 0.50 | 0.52 (p = 0.36) | 0.47 (p = 0.69) |
+| scorecard | close | 0.34 | 0.40 (p = 0.83) | 0.38 (p = 0.75) |
 
 NIFTY did not expire on most of these dates, so a high score there points to something about the date and
 not to BANKNIFTY's expiry. The anomaly distance ranks the alleged intraday dates at
 0.63 on NIFTY (p = 0.03), above its
 0.52 on BANKNIFTY. The absolute-return baseline falls to
-0.61 (p = 0.051) after controls, so part of its lead reflects market conditions.
+0.66 (p = 0.010) after the registered controls, so part of its lead reflects market
+conditions. Adding the day's high-low range, which is not a registered control, lowers it further to
+0.61 (p = 0.051; exploratory).
 
 ### NIFTY, May 2025
 
