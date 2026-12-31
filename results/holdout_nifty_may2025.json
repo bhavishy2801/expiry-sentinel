@@ -1,0 +1,57 @@
+{
+  "metadata": {
+    "analysis_version": "1.1",
+    "labels_are_allegations_not_findings": true,
+    "preregistration_sha256": "69fb8aa0ebb7b9b417b7f8c0c4df857236e023290278242b459b594f79efc303",
+    "rerun_after_bug_fixes": true
+  },
+  "population": {
+    "labels": 3,
+    "nifty_expiry_days_may2025": 4
+  },
+  "rows": [
+    {
+      "date": "2025-05-08",
+      "scorecard_B_score": 3.0,
+      "scorecard_B_top_features": "B7,B5,B2"
+    },
+    {
+      "date": "2025-05-15",
+      "scorecard_B_score": 0.0,
+      "scorecard_B_top_features": ""
+    },
+    {
+      "date": "2025-05-22",
+      "scorecard_B_score": 0.0,
+      "scorecard_B_top_features": ""
+    },
+    {
+      "date": "2025-05-29",
+      "scorecard_B_score": 3.0,
+      "scorecard_B_top_features": "B5,B1_30,B1_60"
+    }
+  ],
+  "scorecard_marking_close": {
+    "auroc_vs_unlabeled": 0.16666666666666666,
+    "bootstrap_ci95_mean_rank_pct": [
+      0.25,
+      0.75
+    ],
+    "label_dates_missing_from_population": [],
+    "label_rank_percentiles": [
+      0.75,
+      0.25,
+      0.25
+    ],
+    "mean_rank_pct": 0.4166666666666667,
+    "median_rank_pct": 0.25,
+    "n_labels": 3,
+    "n_population": 4,
+    "permutation_p": 1.0,
+    "recall_at": {
+      "10": 1.0,
+      "20": 1.0,
+      "30": 1.0
+    }
+  }
+}

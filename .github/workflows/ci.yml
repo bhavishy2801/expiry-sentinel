@@ -28,7 +28,7 @@ jobs:
       - name: Install
         run: ${{ matrix.install }}
       - name: Lint
-        run: ruff check src tests app
+        run: ruff check src tests app scripts
       - name: Typecheck
         run: mypy
       - name: Test

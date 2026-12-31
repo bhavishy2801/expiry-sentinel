@@ -35,7 +35,8 @@ It is best described as a **frozen analysis plan**, not an independently registe
 ## Bugs fixed in version 1.1
 
 Version 1.0 outputs are kept in [`results/v1/`](../results/v1/). Every fix has a test in
-[`tests/`](../tests/). `results/before_after.json` holds the headline metrics before and after.
+[`tests/`](../tests/). [CHANGES_SINCE_V1.md](CHANGES_SINCE_V1.md) shows
+the headline metrics before and after.
 
 | Bug in version 1.0 | Fix |
 |---|---|

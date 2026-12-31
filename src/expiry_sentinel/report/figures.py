@@ -56,14 +56,14 @@ def ranking_figure(evaluation: dict[str, Any]) -> str:
     def x(value: float) -> float:
         return left + value * (right - left)
 
-    title = "The registered detectors rank the alleged days no better than chance"
+    title = "No registered detector ranks the alleged days significantly above chance"
     parts = [
         _text(24, 34, title, size=18, weight=600),
         _text(24, 56, f"Rank percentile of {n_labels} alleged intraday days among {n_days} BANKNIFTY expiries (1 = most suspicious)", fill=MUTED),
         _dot(30, 80, 5, BLUE), _text(42, 84, "registered detector", size=12, fill=MUTED),
         _dot(172, 80, 5, ORANGE), _text(184, 84, "simple baseline", size=12, fill=MUTED),
         _line(290, 80, 318, 80, MUTED, 2), _text(326, 84, "95% bootstrap interval of the mean", size=12, fill=MUTED),
-        _line(545, 75, 545, 85, MUTED, 1.5), _text(553, 84, "one alleged day", size=12, fill=MUTED),
+        _line(545, 75, 545, 85, MUTED, 1.5), _text(553, 84, "one alleged day (ties overlap)", size=12, fill=MUTED),
     ]
     bottom = top + row * len(DETECTOR_LABELS)
     for tick in (0, 0.25, 0.5, 0.75, 1):
@@ -104,8 +104,8 @@ def power_figure(injection: dict[str, Any]) -> str:
 
     rows = [r for r in injection["rows"] if r["design"] == "randomized"]
     sizes = sorted({r["q_fraction"] for r in rows})
-    width, height, top, bottom = 860, 400, 112, 320
-    title = "Synthetic footprints are mostly missed at realistic sizes"
+    width, height, top, bottom = 860, 412, 126, 332
+    title = "Most synthetic footprints are missed at every size tested"
     parts = [
         _text(24, 34, title, size=18, weight=600),
         _text(24, 56, f"Share of synthetic footprints flagged, with every score held to at most {injection['alpha']:.0%} false positives", fill=MUTED),
@@ -125,7 +125,7 @@ def power_figure(injection: dict[str, Any]) -> str:
         def y(value: float) -> float:
             return bottom - value / POWER_AXIS_MAX * (bottom - top)
 
-        parts.append(_text(left, top - 8, name, weight=600))
+        parts.append(_text(left, top - 6, name, weight=600))
         for tick in (0, 0.1, 0.2, 0.3, 0.4, 0.5):
             parts.append(_line(left, y(tick), right, y(tick), GRID))
             parts.append(_text(left - 8, y(tick) + 4, f"{tick:.0%}", size=12, fill=MUTED, anchor="end"))

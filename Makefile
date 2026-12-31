@@ -23,7 +23,7 @@ test:
 	pytest
 
 lint:
-	ruff check src tests app
+	ruff check src tests app scripts
 
 typecheck:
 	mypy

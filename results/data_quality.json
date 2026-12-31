@@ -1,0 +1,56 @@
+{
+  "constituent_and_market_minute_bars": {
+    "available": true,
+    "duplicate_rows": 0,
+    "missing_minute_share_on_regular_days": 5.7818146303345586e-05,
+    "rows": 12818470,
+    "symbols_requested": 63,
+    "symbols_without_any_bars": [
+      "HDFC"
+    ]
+  },
+  "features": {
+    "beta_fallback_days": 0,
+    "expiry_rows": 103,
+    "mean_missing_minute_share": 0.0,
+    "missing_z_scores": {
+      "B5_z": 1
+    },
+    "weight_fallback_days": 0
+  },
+  "index": "BANKNIFTY",
+  "index_minute_bars": {
+    "available": true,
+    "duplicate_rows": 0,
+    "missing_minute_share_on_regular_days": 9.64436407469016e-06,
+    "rows": 623109,
+    "symbols_requested": 3,
+    "symbols_without_any_bars": []
+  },
+  "market_membership": {
+    "expiry_days_checked": 103,
+    "members_without_bars": {
+      "HDFC": 27
+    }
+  },
+  "not_done": "Estimated index weights were not checked against published factsheet weights.",
+  "nse_fo_rows_scanned": 25128494,
+  "period": {
+    "end": "2025-03-31",
+    "start": "2023-01-01"
+  },
+  "target_membership": {
+    "expiry_days_checked": 103,
+    "members_without_bars": {}
+  },
+  "turnover_vs_nse": {
+    "available": true,
+    "lowest_symbol_median": [
+      "CANBK",
+      0.9635768721307807
+    ],
+    "median_ratio": 0.9930367729969403,
+    "share_within_5_percent": 0.9429982046678635,
+    "symbol_days": 6684
+  }
+}

@@ -89,6 +89,8 @@ def facts_table(results: dict[str, Any]) -> str:
     spread = results["exploratory"]["sensitivity_range"]["scorecard_intraday"]
     fold = results["exploratory"]["pu_out_of_fold"]["pu_A_leave_month_out"]
     ci = interval(fold["bootstrap_ci95_mean_rank_pct"])
+    validity = results["registered"]["validity"]
+    controlled = validity["baseline_abs_return_intraday"]["confound_residual"]["residual_label_metrics"]
     return "\n".join(
         [
             "| | |",
@@ -101,6 +103,8 @@ def facts_table(results: dict[str, Any]) -> str:
             f"| False positives on held-out ordinary days | {flagged['placebo_false_positive_rate_held_out']:.1%} "
             f"(95% interval {flagged['placebo_false_positive_rate_ci95'][0]:.1%} to "
             f"{flagged['placebo_false_positive_rate_ci95'][1]:.1%}, n = {flagged['n_held_out_placebo_days']}) |",
+            f"| Absolute return after controls | falls from {results['registered']['detectors']['baseline_abs_return_intraday']['mean_rank_pct']:.2f} "
+            f"to {controlled['mean_rank_pct']:.2f}, p = {controlled['permutation_p']:.3f} |",
             f"| Held-out alleged days (classifier, month left out) | mean rank {fold['mean_rank_pct']:.2f} ({ci}), "
             f"p = {fold['refit_permutation_p']:.2f}, n = {fold['n_labels']} |",
             f"| NIFTY, May 2025 | mean rank {hold['mean_rank_pct']:.2f}, p = {hold['permutation_p']:.2f}; "
@@ -236,6 +240,8 @@ def stop_condition(results: dict[str, Any]) -> str:
 
 def render_report(results: dict[str, Any], sensitivity: dict[str, Any]) -> str:
     confound = results["registered"]["validity"]["scorecard_intraday"]["confound_residual"]
+    cross = results["registered"]["validity"]["anomaly_intraday"]["cross_index_placebo"]
+    controlled = results["registered"]["validity"]["baseline_abs_return_intraday"]["confound_residual"]["residual_label_metrics"]
     regime = results["exploratory"]["regime_after_order_2025_07_03"]["scorecard_intraday"]
     difference = results["exploratory"]["detector_minus_abs_return"]["scorecard_intraday"]
     return f"""# Results report
@@ -274,6 +280,12 @@ column ranks the residuals after regressing each score on {len(confound['control
 {confound['n_used']} of {confound['n_population']} days.
 
 {validity_table(results)}
+
+NIFTY did not expire on most of these dates, so a high score there points to something about the date and
+not to BANKNIFTY's expiry. The anomaly distance ranks the alleged intraday dates at
+{cross['mean_rank_pct']:.2f} on NIFTY (p = {cross['permutation_p']:.2f}), above its
+{results['registered']['detectors']['anomaly_intraday']['mean_rank_pct']:.2f} on BANKNIFTY. The absolute-return baseline falls to
+{controlled['mean_rank_pct']:.2f} (p = {controlled['permutation_p']:.3f}) after controls, so part of its lead reflects market conditions.
 
 ### NIFTY, May 2025
 
