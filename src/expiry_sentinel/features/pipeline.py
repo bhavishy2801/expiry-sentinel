@@ -10,7 +10,6 @@ from __future__ import annotations
 import math
 from collections import defaultdict
 from collections.abc import Iterable, Iterator, Mapping
-from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass
 from datetime import date, time, timedelta
 from itertools import pairwise
@@ -47,6 +46,7 @@ from expiry_sentinel.features.types import DayFeatureInputs
 from expiry_sentinel.ingest.bhavcopy import expiry_type_by_chain, extract_index_expiry_days
 from expiry_sentinel.ingest.index_meta import members_on, rebalance_dates, union_members
 from expiry_sentinel.ingest.local import load_bhavcopy, load_minute_bars
+from expiry_sentinel.parallel import worker_pool
 from expiry_sentinel.storage import record_manifest, write_parquet_partition
 
 ALL_TIER1_FEATURES = TIER1_A_FEATURES + TIER1_B_FEATURES
@@ -705,7 +705,7 @@ def compute_feature_table(
             for a, b in date_chunks(split + timedelta(days=1), end, workers)
         ]
     if workers > 1:
-        with ProcessPoolExecutor(max_workers=workers) as pool:
+        with worker_pool(workers) as pool:
             parts = [future.result() for future in [pool.submit(_raw_rows, *job) for job in jobs]]
     else:
         parts = [_raw_rows(*job) for job in jobs]

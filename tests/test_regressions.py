@@ -194,3 +194,11 @@ def test_randomized_injections_vary_direction_and_split():
     specs = [s for d in DAYS for name, s in design_specs("A", d, low_score=False) if name == "randomized"]
     assert {s.direction for s in specs} == {-1, 1}
     assert len({s.split_minute for s in specs}) > 50
+
+
+def test_worker_processes_are_spawned_on_every_platform():
+    # Forking a process that has already started polars threads can deadlock on Linux.
+    from expiry_sentinel.parallel import worker_pool
+
+    with worker_pool(2) as pool:
+        assert pool._mp_context.get_start_method() == "spawn"

@@ -10,6 +10,7 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -32,7 +33,8 @@ jobs:
       - name: Typecheck
         run: mypy
       - name: Test
-        run: pytest
+        # Name each test, and print every thread's stack if one runs for more than 5 minutes.
+        run: pytest -vv -o faulthandler_timeout=300
       - name: Rebuild the published results from the committed feature tables
         if: matrix.python-version == '3.14'
         run: |

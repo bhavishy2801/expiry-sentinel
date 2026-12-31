@@ -15,7 +15,6 @@ from __future__ import annotations
 import copy
 import math
 from collections.abc import Sequence
-from concurrent.futures import ProcessPoolExecutor
 from dataclasses import dataclass, replace
 from datetime import date
 from typing import Any, Literal, cast
@@ -40,6 +39,7 @@ from expiry_sentinel.features.pipeline import (
 from expiry_sentinel.features.strategy_a import TIER1_A_FEATURES, finalize_a3
 from expiry_sentinel.features.strategy_b import TIER1_B_FEATURES
 from expiry_sentinel.features.types import DayFeatureInputs
+from expiry_sentinel.parallel import worker_pool
 from expiry_sentinel.storage import atomic_write_json
 
 Strategy = Literal["A", "B"]
@@ -353,7 +353,7 @@ def run_injection(
     first, last = population["date"][0], population["date"][-1]
     jobs = [(index, a, b, settings, low) for a, b in date_chunks(first, last, workers)]
     if workers > 1:
-        with ProcessPoolExecutor(max_workers=workers) as pool:
+        with worker_pool(workers) as pool:
             parts = [f.result() for f in [pool.submit(_injected_rows, *job) for job in jobs]]
     else:
         parts = [_injected_rows(*job) for job in jobs]
