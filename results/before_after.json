@@ -1,0 +1,110 @@
+{
+  "rows": [
+    {
+      "all_fixes": 0.5368932038834952,
+      "evaluation_fixes_only": 0.5349514563106796,
+      "metric": "scorecard_intraday: mean rank percentile",
+      "published_v1": 0.5349514563106796,
+      "why": "Exact weight solver and corrected trading-day calendar move the residual-based features slightly."
+    },
+    {
+      "all_fixes": 0.2810718928107189,
+      "evaluation_fixes_only": 0.2588741125887411,
+      "metric": "scorecard_intraday: permutation p",
+      "published_v1": 0.2588741125887411,
+      "why": "Exact weight solver and corrected trading-day calendar move the residual-based features slightly."
+    },
+    {
+      "all_fixes": 0.5190938511326861,
+      "evaluation_fixes_only": 0.5184466019417475,
+      "metric": "anomaly_intraday: mean rank percentile",
+      "published_v1": 0.5184466019417475,
+      "why": "Exact weight solver and corrected trading-day calendar move the residual-based features slightly."
+    },
+    {
+      "all_fixes": 0.39316068393160686,
+      "evaluation_fixes_only": 0.3965603439656034,
+      "metric": "anomaly_intraday: permutation p",
+      "published_v1": 0.3965603439656034,
+      "why": "Exact weight solver and corrected trading-day calendar move the residual-based features slightly."
+    },
+    {
+      "all_fixes": 0.5964401294498382,
+      "evaluation_fixes_only": 0.5880258899676375,
+      "metric": "pu_A_05: mean rank percentile",
+      "published_v1": 0.5880258899676375,
+      "why": "Exact weight solver and corrected trading-day calendar move the residual-based features slightly."
+    },
+    {
+      "all_fixes": 0.08559144085591441,
+      "evaluation_fixes_only": 0.10878912108789121,
+      "metric": "pu_A_05: permutation p",
+      "published_v1": 0.10878912108789121,
+      "why": "Exact weight solver and corrected trading-day calendar move the residual-based features slightly."
+    },
+    {
+      "all_fixes": 0.7239482200647249,
+      "evaluation_fixes_only": 0.7239482200647249,
+      "metric": "baseline_abs_return_intraday: mean rank percentile",
+      "published_v1": 0.7239482200647249,
+      "why": "Uses only the index's own prices, which did not change."
+    },
+    {
+      "all_fixes": 0.22608695652173913,
+      "evaluation_fixes_only": 0.2181818181818182,
+      "metric": "scorecard_intraday: recall in top 20",
+      "published_v1": 0.26666666666666666,
+      "why": "Ties are averaged instead of being broken by calendar order."
+    },
+    {
+      "all_fixes": 0.5007407407407406,
+      "evaluation_fixes_only": 0.5036873156342182,
+      "metric": "scorecard_intraday: percentile among ordinary days",
+      "published_v1": 0.7395280235988201,
+      "why": "Ties no longer count as wins. The old value suggested a separation that is not there."
+    },
+    {
+      "all_fixes": 103,
+      "evaluation_fixes_only": 68,
+      "metric": "scorecard_intraday: days used in confound check",
+      "published_v1": 68,
+      "why": "One unpriced stock no longer erases the day's market return."
+    },
+    {
+      "all_fixes": 0.4663430420711974,
+      "evaluation_fixes_only": 0.47163865546218486,
+      "metric": "scorecard_intraday: mean rank after controls",
+      "published_v1": 0.5126050420168068,
+      "why": "All days and all collected registered controls are used; the unregistered range control is removed."
+    },
+    {
+      "all_fixes": 0.0,
+      "evaluation_fixes_only": null,
+      "metric": "Injection, strategy A: single feature A1, 30% size, quiet days",
+      "published_v1": 0.4666666666666667,
+      "why": "Cut-off now set on all expiry days, and the quantity is scaled by the window's share of the day."
+    },
+    {
+      "all_fixes": 0.0,
+      "evaluation_fixes_only": null,
+      "metric": "Injection, strategy A: scorecard, 30% size, quiet days",
+      "published_v1": null,
+      "why": "Version 1.0 never tested a detector, only the single feature."
+    },
+    {
+      "all_fixes": 0.03333333333333333,
+      "evaluation_fixes_only": null,
+      "metric": "Injection, strategy B: single feature B1_60, 30% size, quiet days",
+      "published_v1": 0.4666666666666667,
+      "why": "Cut-off now set on all expiry days, and the quantity is scaled by the window's share of the day."
+    },
+    {
+      "all_fixes": 0.1,
+      "evaluation_fixes_only": null,
+      "metric": "Injection, strategy B: scorecard, 30% size, quiet days",
+      "published_v1": null,
+      "why": "Version 1.0 never tested a detector, only the single feature."
+    }
+  ],
+  "v1_commit": "8dd67b9"
+}

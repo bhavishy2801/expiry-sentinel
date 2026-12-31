@@ -107,3 +107,29 @@ def test_declared_next_day_b4_disappears_when_next_day_is_truncated(synthetic_pi
     day = days[18]
     assert full.filter(pl.col('date') == day).get_column('B4').to_list()[0] is not None
     assert truncated.filter(pl.col('date') == days[19]).get_column('B4').to_list()[0] is None
+
+
+def test_date_chunks_and_start_date_do_not_change_features(synthetic_pipeline_project):
+    """Weights once depended on which days had been processed before (a warm-started solver)."""
+    settings, days = synthetic_pipeline_project
+    index_root = settings.raw_dir / 'upstox' / 'minute'
+    assert index_root.exists()
+    whole = pipeline_mod._raw_rows('BANKNIFTY', days[10], days[20], settings, None, True, None)
+    pieces = [
+        row
+        for a, b in pipeline_mod.date_chunks(days[10], days[20], 3)
+        for row in pipeline_mod._raw_rows('BANKNIFTY', a, b, settings, None, True, None)
+    ]
+    assert whole == pieces
+
+
+def test_future_days_cannot_change_past_rows(synthetic_pipeline_project):
+    settings, days = synthetic_pipeline_project
+    before = compute_feature_table('BANKNIFTY', days[10], days[16], settings=settings, min_baseline_periods=1)
+    root = settings.raw_dir / 'upstox' / 'minute'
+    for path in (root / 'cash').rglob('*.parquet'):
+        frame = pl.read_parquet(path)
+        future = pl.col('timestamp').dt.convert_time_zone('Asia/Kolkata').dt.date() > days[17]
+        frame.with_columns(pl.when(future).then(pl.col('close') * 3).otherwise(pl.col('close')).alias('close')).write_parquet(path)
+    after = compute_feature_table('BANKNIFTY', days[10], days[16], settings=settings, min_baseline_periods=1)
+    assert before.equals(after, null_equal=True)

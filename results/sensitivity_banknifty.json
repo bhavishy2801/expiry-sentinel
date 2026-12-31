@@ -1,0 +1,281 @@
+{
+  "index": "BANKNIFTY",
+  "n_permutations": 2000,
+  "rows": [
+    {
+      "anomaly_intraday": {
+        "mean_rank_pct": 0.4993527508090614,
+        "median_rank_pct": 0.5776699029126213,
+        "permutation_p": 0.5162418790604698
+      },
+      "anomaly_marking_close": {
+        "mean_rank_pct": 0.46116504854368934,
+        "median_rank_pct": 0.46116504854368934,
+        "permutation_p": 0.5732133933033483
+      },
+      "parameter": "baseline_window",
+      "registered": true,
+      "scorecard_intraday": {
+        "mean_rank_pct": 0.5006472491909385,
+        "median_rank_pct": 0.28640776699029125,
+        "permutation_p": 0.526736631684158
+      },
+      "scorecard_marking_close": {
+        "mean_rank_pct": 0.4077669902912621,
+        "median_rank_pct": 0.28640776699029125,
+        "permutation_p": 0.8115942028985508
+      },
+      "setting": "10 days, labeled days kept in baselines"
+    },
+    {
+      "anomaly_intraday": {
+        "mean_rank_pct": 0.4339805825242719,
+        "median_rank_pct": 0.16990291262135923,
+        "permutation_p": 0.8280859570214892
+      },
+      "anomaly_marking_close": {
+        "mean_rank_pct": 0.24433656957928804,
+        "median_rank_pct": 0.16990291262135923,
+        "permutation_p": 0.9435282358820589
+      },
+      "parameter": "baseline_window",
+      "registered": true,
+      "scorecard_intraday": {
+        "mean_rank_pct": 0.5236245954692555,
+        "median_rank_pct": 0.3737864077669903,
+        "permutation_p": 0.32283858070964516
+      },
+      "scorecard_marking_close": {
+        "mean_rank_pct": 0.34951456310679613,
+        "median_rank_pct": 0.34951456310679613,
+        "permutation_p": 1.0
+      },
+      "setting": "10 days, labeled days excluded from baselines"
+    },
+    {
+      "anomaly_intraday": {
+        "mean_rank_pct": 0.5190938511326861,
+        "median_rank_pct": 0.441747572815534,
+        "permutation_p": 0.3988005997001499
+      },
+      "anomaly_marking_close": {
+        "mean_rank_pct": 0.43851132686084143,
+        "median_rank_pct": 0.5970873786407767,
+        "permutation_p": 0.6366816591704147
+      },
+      "parameter": "baseline_window",
+      "registered": true,
+      "scorecard_intraday": {
+        "mean_rank_pct": 0.5368932038834952,
+        "median_rank_pct": 0.3446601941747573,
+        "permutation_p": 0.27786106946526734
+      },
+      "scorecard_marking_close": {
+        "mean_rank_pct": 0.3300970873786408,
+        "median_rank_pct": 0.3300970873786408,
+        "permutation_p": 1.0
+      },
+      "setting": "20 days, labeled days kept in baselines"
+    },
+    {
+      "anomaly_intraday": {
+        "mean_rank_pct": 0.516504854368932,
+        "median_rank_pct": 0.46116504854368934,
+        "permutation_p": 0.41329335332333833
+      },
+      "anomaly_marking_close": {
+        "mean_rank_pct": 0.5258899676375405,
+        "median_rank_pct": 0.5679611650485437,
+        "permutation_p": 0.42628685657171417
+      },
+      "parameter": "baseline_window",
+      "registered": true,
+      "scorecard_intraday": {
+        "mean_rank_pct": 0.5491909385113268,
+        "median_rank_pct": 0.32524271844660196,
+        "permutation_p": 0.2303848075962019
+      },
+      "scorecard_marking_close": {
+        "mean_rank_pct": 0.32524271844660196,
+        "median_rank_pct": 0.32524271844660196,
+        "permutation_p": 1.0
+      },
+      "setting": "20 days, labeled days excluded from baselines"
+    },
+    {
+      "anomaly_intraday": {
+        "mean_rank_pct": 0.5601941747572815,
+        "median_rank_pct": 0.5970873786407767,
+        "permutation_p": 0.20889555222388806
+      },
+      "anomaly_marking_close": {
+        "mean_rank_pct": 0.3511326860841424,
+        "median_rank_pct": 0.49029126213592233,
+        "permutation_p": 0.8040979510244878
+      },
+      "parameter": "baseline_window",
+      "registered": true,
+      "scorecard_intraday": {
+        "mean_rank_pct": 0.5711974110032363,
+        "median_rank_pct": 0.7864077669902912,
+        "permutation_p": 0.1184407796101949
+      },
+      "scorecard_marking_close": {
+        "mean_rank_pct": 0.3300970873786408,
+        "median_rank_pct": 0.3300970873786408,
+        "permutation_p": 1.0
+      },
+      "setting": "40 days, labeled days kept in baselines"
+    },
+    {
+      "anomaly_intraday": {
+        "mean_rank_pct": 0.5550161812297734,
+        "median_rank_pct": 0.5776699029126213,
+        "permutation_p": 0.2273863068465767
+      },
+      "anomaly_marking_close": {
+        "mean_rank_pct": 0.33818770226537215,
+        "median_rank_pct": 0.4320388349514563,
+        "permutation_p": 0.8260869565217391
+      },
+      "parameter": "baseline_window",
+      "registered": true,
+      "scorecard_intraday": {
+        "mean_rank_pct": 0.566019417475728,
+        "median_rank_pct": 0.7621359223300971,
+        "permutation_p": 0.14392803598200898
+      },
+      "scorecard_marking_close": {
+        "mean_rank_pct": 0.3155339805825243,
+        "median_rank_pct": 0.3155339805825243,
+        "permutation_p": 1.0
+      },
+      "setting": "40 days, labeled days excluded from baselines"
+    },
+    {
+      "anomaly_intraday": {
+        "mean_rank_pct": 0.49223300970873785,
+        "median_rank_pct": 0.529126213592233,
+        "permutation_p": 0.5622188905547226
+      },
+      "anomaly_marking_close": {
+        "mean_rank_pct": 0.43851132686084143,
+        "median_rank_pct": 0.5970873786407767,
+        "permutation_p": 0.6366816591704147
+      },
+      "parameter": "changepoint_window",
+      "registered": true,
+      "scorecard_intraday": {
+        "mean_rank_pct": 0.39708737864077676,
+        "median_rank_pct": 0.32524271844660196,
+        "permutation_p": 0.9610194902548725
+      },
+      "scorecard_marking_close": {
+        "mean_rank_pct": 0.3300970873786408,
+        "median_rank_pct": 0.3300970873786408,
+        "permutation_p": 1.0
+      },
+      "setting": "10:00-14:00"
+    },
+    {
+      "anomaly_intraday": {
+        "mean_rank_pct": 0.6106796116504855,
+        "median_rank_pct": 0.6747572815533981,
+        "permutation_p": 0.059470264867566215
+      },
+      "anomaly_marking_close": {
+        "mean_rank_pct": 0.43851132686084143,
+        "median_rank_pct": 0.5970873786407767,
+        "permutation_p": 0.6366816591704147
+      },
+      "parameter": "changepoint_window",
+      "registered": true,
+      "scorecard_intraday": {
+        "mean_rank_pct": 0.5563106796116504,
+        "median_rank_pct": 0.35436893203883496,
+        "permutation_p": 0.1854072963518241
+      },
+      "scorecard_marking_close": {
+        "mean_rank_pct": 0.3300970873786408,
+        "median_rank_pct": 0.3300970873786408,
+        "permutation_p": 1.0
+      },
+      "setting": "11:00-13:00"
+    },
+    {
+      "anomaly_intraday": {
+        "mean_rank_pct": 0.5190938511326861,
+        "median_rank_pct": 0.441747572815534,
+        "permutation_p": 0.3988005997001499
+      },
+      "anomaly_marking_close": {
+        "mean_rank_pct": 0.43851132686084143,
+        "median_rank_pct": 0.5970873786407767,
+        "permutation_p": 0.6366816591704147
+      },
+      "parameter": "scorecard_threshold",
+      "registered": false,
+      "scorecard_intraday": {
+        "mean_rank_pct": 0.5135922330097088,
+        "median_rank_pct": 0.6456310679611651,
+        "permutation_p": 0.41879060469765117
+      },
+      "scorecard_marking_close": {
+        "mean_rank_pct": 0.3705501618122977,
+        "median_rank_pct": 0.2524271844660194,
+        "permutation_p": 0.8725637181409296
+      },
+      "setting": "z > 1.5"
+    },
+    {
+      "anomaly_intraday": {
+        "mean_rank_pct": 0.5190938511326861,
+        "median_rank_pct": 0.441747572815534,
+        "permutation_p": 0.3988005997001499
+      },
+      "anomaly_marking_close": {
+        "mean_rank_pct": 0.43851132686084143,
+        "median_rank_pct": 0.5970873786407767,
+        "permutation_p": 0.6366816591704147
+      },
+      "parameter": "scorecard_threshold",
+      "registered": false,
+      "scorecard_intraday": {
+        "mean_rank_pct": 0.49935275080906133,
+        "median_rank_pct": 0.3737864077669903,
+        "permutation_p": 0.5307346326836582
+      },
+      "scorecard_marking_close": {
+        "mean_rank_pct": 0.3883495145631068,
+        "median_rank_pct": 0.3883495145631068,
+        "permutation_p": 1.0
+      },
+      "setting": "z > 2.5"
+    },
+    {
+      "anomaly_intraday": {
+        "mean_rank_pct": 0.5190938511326861,
+        "median_rank_pct": 0.441747572815534,
+        "permutation_p": 0.3988005997001499
+      },
+      "anomaly_marking_close": {
+        "mean_rank_pct": 0.43851132686084143,
+        "median_rank_pct": 0.5970873786407767,
+        "permutation_p": 0.6366816591704147
+      },
+      "parameter": "scorecard_threshold",
+      "registered": false,
+      "scorecard_intraday": {
+        "mean_rank_pct": 0.4766990291262134,
+        "median_rank_pct": 0.41262135922330095,
+        "permutation_p": 0.783608195902049
+      },
+      "scorecard_marking_close": {
+        "mean_rank_pct": 0.4223300970873786,
+        "median_rank_pct": 0.4223300970873786,
+        "permutation_p": 1.0
+      },
+      "setting": "z > 3.0"
+    }
+  ]
+}

@@ -53,10 +53,10 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     project_root: Path = Path.cwd()
-    upstox_token: str | None = None
     upstox_rate_seconds: float = 0.8
     http_timeout_seconds: float = 30.0
     cache_enabled: bool = True
+    data_source: str = "market data (Upstox minute bars, NSE end-of-day files)"
 
     @property
     def data_dir(self) -> Path:

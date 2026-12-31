@@ -39,17 +39,6 @@ def session_minutes(day: date) -> list[datetime]:
     return [start + timedelta(minutes=i) for i in range(N_SESSION_MINUTES)]
 
 
-def minute_index(ts: datetime) -> int | None:
-    """Return integer minute index for a bar-open timestamp, or None outside the session."""
-
-    ts = ts.replace(tzinfo=IST) if ts.tzinfo is None else ts.astimezone(IST)
-    base = datetime.combine(ts.date(), SESSION_START, tzinfo=IST)
-    idx = int((ts - base).total_seconds() // 60)
-    if ts.second != 0 or ts.microsecond != 0 or idx < 0 or idx >= N_SESSION_MINUTES:
-        return None
-    return idx
-
-
 def normalize_timestamps(df: pl.DataFrame) -> pl.DataFrame:
     """Ensure timestamps are timezone-aware Asia/Kolkata datetimes."""
 
@@ -63,6 +52,15 @@ def normalize_timestamps(df: pl.DataFrame) -> pl.DataFrame:
     return df.with_columns(
         pl.col("timestamp").cast(pl.String).str.to_datetime(time_zone="Asia/Kolkata", strict=False)
     )
+
+
+def forward_fill(values: np.ndarray, limit: int) -> np.ndarray:
+    """Carry the last finite value down each column for at most `limit` consecutive rows."""
+
+    rows = np.arange(len(values))[:, None]
+    last = np.maximum.accumulate(np.where(np.isfinite(values), rows, -1), axis=0)
+    fill = (last >= 0) & (rows - last <= limit)
+    return np.where(fill, np.take_along_axis(values, np.maximum(last, 0), axis=0), np.nan)
 
 
 def matrix_from_bars(
@@ -135,27 +133,11 @@ def matrix_from_bars(
         volume = wide("volume", fill_zero=True)
         present = wide("_present", fill_zero=True).astype(bool)
 
-    close = close_raw.copy()
-    for j in range(n):
-        last = np.nan
-        gap = 0
-        for i in range(N_SESSION_MINUTES):
-            if np.isfinite(close_raw[i, j]):
-                last = close_raw[i, j]
-                gap = 0
-            elif np.isfinite(last) and gap < max_forward_fill:
-                close[i, j] = last
-                gap += 1
-            else:
-                gap += 1
-    open_arr = open_raw.copy()
-    for j in range(n):
-        for i in range(N_SESSION_MINUTES):
-            if not np.isfinite(open_arr[i, j]) and np.isfinite(close[i, j]):
-                open_arr[i, j] = close[i, j]
-            if not np.isfinite(high[i, j]) and np.isfinite(close[i, j]):
-                high[i, j] = close[i, j]
-                low[i, j] = close[i, j]
+    close = forward_fill(close_raw, max_forward_fill)
+    unquoted = ~np.isfinite(high) & np.isfinite(close)
+    high = np.where(unquoted, close, high)
+    low = np.where(unquoted, close, low)
+    open_arr = np.where(np.isfinite(open_raw), open_raw, close)
     return BarMatrix(
         times=session_minutes(day),
         symbols=symbols,

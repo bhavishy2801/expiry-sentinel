@@ -22,7 +22,7 @@ class RankEvaluation:
     mean_rank_pct: float
     median_rank_pct: float
     recall_at: dict[str, float]
-    auroc_unlabeled_negative_lower_bound: float | None
+    auroc_vs_unlabeled: float | None
     permutation_p: float | None
     bootstrap_ci95_mean_rank_pct: tuple[float, float] | None
     label_rank_percentiles: list[float]
@@ -31,6 +31,20 @@ class RankEvaluation:
 
 def finite_scores(scores: Sequence[float]) -> np.ndarray:
     return np.asarray(scores, dtype=float)
+
+
+def recall_at_k(scores: np.ndarray, label_indices: np.ndarray, k: int) -> float:
+    """Expected share of labels in the top `k` when ties at the cut-off are broken at random.
+
+    Breaking ties by date order made this depend on the calendar: most scorecard values are zero.
+    """
+
+    k = min(k, len(scores))
+    cutoff = np.sort(scores)[::-1][k - 1]
+    above = int((scores > cutoff).sum())
+    tied = int((scores == cutoff).sum())
+    chosen = scores[label_indices]
+    return float(((chosen > cutoff).sum() + (chosen == cutoff).sum() * (k - above) / tied) / len(chosen))
 
 
 def label_metrics(
@@ -61,14 +75,13 @@ def label_metrics(
             mean_rank_pct=math.nan,
             median_rank_pct=math.nan,
             recall_at={str(k): math.nan for k in ks},
-            auroc_unlabeled_negative_lower_bound=None,
+            auroc_vs_unlabeled=None,
             permutation_p=None,
             bootstrap_ci95_mean_rank_pct=None,
             label_rank_percentiles=[],
             label_dates_missing_from_population=[d.isoformat() for d in missing],
         )
 
-    order = np.argsort(-scores_valid, kind="mergesort")
     rank_pct = descending_rank_pct(scores_valid)
     pos = {day: i for i, day in enumerate(dates_valid)}
     label_indices = np.array([pos[day] for day in labels], dtype=int)
@@ -76,12 +89,8 @@ def label_metrics(
     mean_rank = float(np.mean(label_ranks))
     median_rank = float(np.median(label_ranks))
 
-    recall: dict[str, float] = {}
-    sorted_days = [dates_valid[i] for i in order]
     label_set = set(labels)
-    for k in ks:
-        top = set(sorted_days[: min(k, n)])
-        recall[str(k)] = float(len(label_set.intersection(top)) / len(label_set))
+    recall = {str(k): recall_at_k(scores_valid, label_indices, k) for k in ks}
 
     y = np.array([1 if day in label_set else 0 for day in dates_valid], dtype=int)
     auroc: float | None = None
@@ -111,7 +120,7 @@ def label_metrics(
         mean_rank_pct=mean_rank,
         median_rank_pct=median_rank,
         recall_at=recall,
-        auroc_unlabeled_negative_lower_bound=auroc,
+        auroc_vs_unlabeled=auroc,
         permutation_p=permutation_p,
         bootstrap_ci95_mean_rank_pct=ci,
         label_rank_percentiles=[float(x) for x in label_ranks],
@@ -126,7 +135,7 @@ def rank_evaluation_to_dict(result: RankEvaluation) -> dict[str, object]:
         "mean_rank_pct": result.mean_rank_pct,
         "median_rank_pct": result.median_rank_pct,
         "recall_at": result.recall_at,
-        "auroc_unlabeled_negative_lower_bound": result.auroc_unlabeled_negative_lower_bound,
+        "auroc_vs_unlabeled": result.auroc_vs_unlabeled,
         "permutation_p": result.permutation_p,
         "bootstrap_ci95_mean_rank_pct": list(result.bootstrap_ci95_mean_rank_pct)
         if result.bootstrap_ci95_mean_rank_pct

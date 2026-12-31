@@ -14,12 +14,7 @@ from expiry_sentinel.features.blocks import add_baseline_zscores, find_changepoi
 from expiry_sentinel.features.strategy_a import compute_strategy_a_raw
 from expiry_sentinel.features.strategy_b import compute_strategy_b_raw, strike_crossing_share
 from expiry_sentinel.ingest.bhavcopy import normalize_cash_bhavcopy, normalize_fo_bhavcopy
-from expiry_sentinel.simulate.inject import (
-    InjectionSpec,
-    inject_day,
-    injection_feature_value,
-    make_synthetic_day,
-)
+from expiry_sentinel.simulate.inject import InjectionSpec, inject_day, make_synthetic_day
 
 
 def test_labels_csv_shape_and_strategies():
@@ -62,25 +57,19 @@ def test_robust_z_uses_only_trailing_rows():
 
 def test_strategy_a_injection_raises_reversal_feature():
     base = make_synthetic_day(date(2024, 1, 2), seed=1)
-    injected = inject_day(base, InjectionSpec(strategy='A', q_fraction=0.2, direction=1))
-    base_value = injection_feature_value(base, 'A')
-    injected_value = injection_feature_value(injected, 'A')
-    assert injected_value is not None
-    assert base_value is not None
-    assert injected_value > base_value
+    injected, _ = inject_day(base, InjectionSpec('A', 0.5))
     row = compute_strategy_a_raw(injected)
+    assert row['A1'] > compute_strategy_a_raw(base)['A1']
     assert row['changepoint_opposite_sign'] is True
 
 
 def test_strategy_b_injection_raises_close_feature():
     base = make_synthetic_day(date(2024, 1, 2), seed=2)
-    base_row = compute_strategy_b_raw(base)
-    direction = 1 if base_row['close_move_residual_60'] >= 0 else -1
-    weak = inject_day(base, InjectionSpec(strategy='B', q_fraction=0.01, direction=direction))
-    strong = inject_day(base, InjectionSpec(strategy='B', q_fraction=0.2, direction=direction))
-    assert injection_feature_value(strong, 'B') > injection_feature_value(weak, 'B')
-    row = compute_strategy_b_raw(strong)
-    assert row['B3'] > compute_strategy_b_raw(weak)['B3']
+    direction = 1 if compute_strategy_b_raw(base)['close_move_residual_60'] >= 0 else -1
+    weak, _ = inject_day(base, InjectionSpec('B', 0.01, direction))
+    strong, _ = inject_day(base, InjectionSpec('B', 0.5, direction))
+    assert compute_strategy_b_raw(strong)['B1_60'] > compute_strategy_b_raw(weak)['B1_60']
+    assert compute_strategy_b_raw(strong)['B2'] > compute_strategy_b_raw(weak)['B2']
 
 
 def test_strike_crossing_share_directional():
@@ -182,3 +171,11 @@ def test_price_scale_invariance_property():
         assert compute_strategy_a_raw(day)['A1'] == pytest.approx(compute_strategy_a_raw(scaled)['A1'])
 
     check()
+
+
+def test_forward_fill_stops_after_the_limit():
+    from expiry_sentinel.clean.bars import forward_fill
+
+    nan = np.nan
+    x = np.array([[nan], [1.0], [nan], [nan], [nan], [nan], [2.0], [nan]])
+    assert forward_fill(x, 3)[:, 0].tolist() == pytest.approx([nan, 1, 1, 1, 1, nan, 2, 2], nan_ok=True)

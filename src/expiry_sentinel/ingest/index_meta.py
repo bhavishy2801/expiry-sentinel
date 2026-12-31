@@ -134,6 +134,12 @@ def resolve_isin(
     return None
 
 
+def is_placeholder(symbol: str) -> bool:
+    """NSE lists untradeable `DUMMY...` symbols in an index for a few days during demergers."""
+
+    return symbol.startswith("DUMMY")
+
+
 def members_on(
     key: str,
     on: date,
@@ -173,6 +179,8 @@ def members_on(
         if isinstance(end, date) and end <= on:
             continue
         symbol = str(row.get("symbol_at_entry") or row.get("current_symbol") or "")
+        if is_placeholder(symbol):
+            continue
         current_symbol = str(row.get("current_symbol") or symbol)
         isin = resolve_isin(symbol, current_symbol, on, symbol_rows)
         instrument_key = f"NSE_EQ|{isin}" if isin else None
@@ -229,6 +237,8 @@ def union_members(
         if not isinstance(row_start, date) or not _overlaps(row_start, row_end, start, end):
             continue
         symbol = str(row.get("symbol_at_entry") or row.get("current_symbol") or "")
+        if is_placeholder(symbol):
+            continue
         current_symbol = str(row.get("current_symbol") or symbol)
         probe = max(start, row_start)
         isin = resolve_isin(symbol, current_symbol, probe, symbol_rows)
@@ -244,30 +254,6 @@ def union_members(
     return sorted(seen.values(), key=lambda m: m.symbol)
 
 
-def membership_frame(key: str, start: date, end: date, *, settings: Settings | None = None) -> pl.DataFrame:
-    """Return membership spells overlapping a range as a dataframe for storage/QA."""
-
-    settings = settings or get_settings()
-    rows = []
-    for row in load_intervals(settings, key):
-        row_start = row.get("start_date")
-        row_end_value = row.get("end_date")
-        row_end = row_end_value if isinstance(row_end_value, date) else None
-        if isinstance(row_start, date) and _overlaps(row_start, row_end, start, end):
-            rows.append(
-                {
-                    "index_key": key,
-                    "symbol": row.get("symbol_at_entry") or row.get("current_symbol"),
-                    "current_symbol": row.get("current_symbol"),
-                    "company": row.get("company"),
-                    "start": row_start,
-                    "end": row_end,
-                    "source": f"{PIT_RAW_BASE}/{REFERENCE_FILES[key]}",
-                }
-            )
-    return pl.DataFrame(rows)
-
-
 def rebalance_dates(key: str, start: date, end: date, *, settings: Settings | None = None) -> list[date]:
     """Dates on which an overlapping membership spell starts or ends."""
 
@@ -279,18 +265,3 @@ def rebalance_dates(key: str, start: date, end: date, *, settings: Settings | No
             if isinstance(value, date) and start <= value <= end:
                 dates.add(value)
     return sorted(dates)
-
-
-def write_membership_reference(settings: Settings | None = None) -> list[Path]:
-    """Materialize membership reference CSVs into gitignored raw storage for reproducibility logs."""
-
-    settings = settings or get_settings()
-    paths = ensure_reference_files(settings)
-    out: list[Path] = []
-    target_root = settings.raw_dir / "reference" / "pit_universe"
-    target_root.mkdir(parents=True, exist_ok=True)
-    for _key, path in paths.items():
-        target = target_root / path.name
-        target.write_bytes(path.read_bytes())
-        out.append(target)
-    return out

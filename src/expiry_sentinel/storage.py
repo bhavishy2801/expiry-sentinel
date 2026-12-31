@@ -32,6 +32,17 @@ def _replace_with_retry(tmp_name: str, path: Path, *, attempts: int = 8) -> None
         raise last_error
 
 
+def sha256_text_crlf(path: Path) -> str:
+    """Hash a text file as if it had Windows line endings.
+
+    The protocol was frozen from a Windows checkout, so its recorded hash covers CRLF bytes. Git stores LF.
+    Normalizing makes the same text match the recorded hash on every platform.
+    """
+
+    data = path.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
+    return hashlib.sha256(data).hexdigest()
+
+
 def sha256_file(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as fh:
@@ -93,7 +104,8 @@ def record_manifest(
     """Append or replace a manifest entry for a generated artifact."""
 
     digest = sha256_file(path) if path.exists() and path.is_file() else None
-    rel = str(path.relative_to(manifest_path.parent)) if path.is_relative_to(manifest_path.parent) else str(path)
+    base = manifest_path.parent
+    rel = path.relative_to(base).as_posix() if path.is_relative_to(base) else path.name
     with _MANIFEST_LOCK:
         manifest = load_manifest(manifest_path)
         artifacts = manifest.setdefault("artifacts", [])

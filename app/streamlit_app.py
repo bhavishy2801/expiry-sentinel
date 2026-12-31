@@ -1,62 +1,47 @@
-"""Interactive research dashboard for Expiry Sentinel."""
+"""Read-only dashboard. Every number shown is read from the files in `results/`."""
 
 from __future__ import annotations
 
 import html
 import json
-import math
-from datetime import date, time
 from pathlib import Path
 from typing import Any
 
-import numpy as np
-import pandas as pd
-import plotly.express as px
 import plotly.graph_objects as go
 import polars as pl
 import streamlit as st
 
-ROOT = Path(__file__).resolve().parents[1]
-RESULTS = ROOT / "results"
-FEATURES = ROOT / "data" / "features"
-RAW_MINUTE = ROOT / "data" / "raw" / "upstox" / "minute"
-DEPLOY = ROOT / "data" / "deploy"
-DOCS = ROOT / "docs"
-
-BANNER = (
-    "SEBI's order is an ex-parte interim order containing allegations, not final findings. "
-    "This dashboard shows public-data patterns consistent with alleged strategies. Public data "
-    "cannot identify who traded. High scores are not accusations, compliance conclusions, trading "
-    "signals or investment advice."
+from expiry_sentinel.report.build import (
+    CLOSE_NAMES,
+    LIMITATION,
+    NAMES,
+    injection_row,
+    interval,
+    main_finding,
+    stop_condition,
 )
 
-COLORS = {
-    "bg": "#0B0E11",
-    "black": "#000000",
-    "white": "#F0F3F4",
-    "panel": "#11161B",
-    "panel2": "#171D23",
-    "border": "#2B333C",
-    "text": "#F0F3F4",
-    "muted": "#AAB4BE",
-    "cyan": "#FF8A3D",
-    "blue": "#7FA8C9",
-    "violet": "#D7B56D",
-    "green": "#7FB6A4",
-    "amber": "#E2C078",
-    "red": "#E17A76",
-    "orange": "#FF8A3D",
-    "gray": "#8C98A4",
+ROOT = Path(__file__).resolve().parents[1]
+RESULTS = ROOT / "results"
+REPO = "https://github.com/bhavishy2801/expiry-sentinel"
+ORDER = "https://www.sebi.gov.in/sebi_data/attachdocs/jul-2025/1751584518593.pdf"
+# Steps chosen for the dark panel colour and checked for colour-blind separation.
+BLUE, ORANGE, AQUA = "#338ced", "#e76624", "#00a888"
+TEXT, MUTED, GRID, PANEL = "#F0F3F4", "#AAB4BE", "#2B333C", "#11161B"
+STATISTIC_NAMES = {
+    "scorecard": "Rule scorecard",
+    "anomaly": "Robust anomaly distance",
+    "single_feature_A1": "Single reversal feature",
+    "single_feature_B1_60": "Single closing-move feature",
+    "baseline_abs_return": "Absolute daily return",
+    "baseline_range": "High-low range",
 }
-
-PLOTLY_COLORWAY = [
-    "#FF8A3D",
-    "#7FA8C9",
-    "#7FB6A4",
-    "#E2C078",
-    "#E17A76",
-    "#AAB4BE",
-]
+FEATURES = {
+    "A1": "Residual reversal", "A2": "Early turnover share", "A3": "Turnover in largest members",
+    "A4": "Signed-flow flip", "A5": "Move against the market", "A8": "Option turnover ratio",
+    "B1_60": "Last-hour move", "B1_30": "Last-half-hour move", "B2": "Last-hour turnover share",
+    "B3": "One-way close", "B4": "Next-morning reversal", "B5": "Strikes crossed", "B7": "Late vs midday turnover",
+}  # fmt: skip
 
 st.set_page_config(
     page_title="Expiry Sentinel",
@@ -66,1010 +51,330 @@ st.set_page_config(
 )
 
 
-def inject_css() -> None:
-    css_path = ROOT / "app" / "brutalist.css"
-    st.markdown(f"<style>{css_path.read_text(encoding='utf-8')}</style>", unsafe_allow_html=True)
+@st.cache_data(show_spinner=False)
+def load_json(name: str) -> dict[str, Any]:
+    return json.loads((RESULTS / name).read_text(encoding="utf-8"))
 
 
-def esc(value: object) -> str:
-    return html.escape(str(value))
+@st.cache_data(show_spinner=False)
+def load_days() -> pl.DataFrame:
+    """Scored expiry days with SEBI's labels attached."""
 
-
-def fmt(value: object, digits: int = 3, fallback: str = "—") -> str:
-    if value is None:
-        return fallback
-    try:
-        x = float(value)  # type: ignore[arg-type]
-    except Exception:
-        return str(value)
-    if not math.isfinite(x):
-        return fallback
-    return f"{x:.{digits}f}"
-
-
-def fmt_int(value: object) -> str:
-    try:
-        return f"{int(value):,}"
-    except Exception:
-        return "—"
-
-
-def metric_card(label: str, value: str, note: str = "", accent: str | None = None) -> str:
-    color = accent or COLORS["cyan"]
+    labels = pl.read_csv(ROOT / "data" / "labels" / "sebi_js_interim_order.csv", try_parse_dates=True)
+    names = {"intraday": "Alleged intraday", "marking_close": "Alleged close"}
     return (
-        f'<div class="metric-card" style="--accent:{color}">'
-        f'<div class="metric-label">{esc(label)}</div>'
-        f'<div class="metric-value">{esc(value)}</div>'
-        f'<div class="metric-note">{esc(note)}</div>'
-        f"</div>"
+        pl.read_parquet(RESULTS / "scores_banknifty.parquet")
+        .join(labels.select("date", "index", "strategy"), on=["date", "index"], how="left")
+        .with_columns(pl.col("strategy").replace_strict(names, default="Not named").alias("status"))
+        .sort("date")
     )
 
 
-def metric_grid(cards: list[str]) -> None:
-    st.markdown('<div class="metric-grid">' + "".join(cards) + "</div>", unsafe_allow_html=True)
-
-
-def panel_start(title: str, subtitle: str = "") -> None:
+def heading(title: str, note: str = "") -> None:
     st.markdown(
-        f'<div class="panel"><div class="panel-title">{esc(title)}</div>'
-        f'<div class="panel-sub">{esc(subtitle)}</div>',
+        f'<div class="panel-title">{html.escape(title)}</div><div class="section-note">{html.escape(note)}</div>',
         unsafe_allow_html=True,
     )
 
 
-def panel_end() -> None:
-    st.markdown("</div>", unsafe_allow_html=True)
+def cards(items: list[tuple[str, str, str]]) -> None:
+    body = "".join(
+        f'<div class="metric-card"><div class="metric-label">{html.escape(label)}</div>'
+        f'<div class="metric-value">{html.escape(value)}</div><div class="metric-note">{html.escape(note)}</div></div>'
+        for label, value, note in items
+    )
+    st.markdown(f'<div class="metric-grid">{body}</div>', unsafe_allow_html=True)
 
 
-def plot(fig: go.Figure, height: int = 430, *, alt: str) -> None:
-    fig.update_layout(height=height)
-    st.plotly_chart(fig, width="stretch", config={"displaylogo": False, "responsive": True}, alt=alt)
-
-
-def style_fig(fig: go.Figure, *, height: int = 430, legend: bool = True) -> go.Figure:
+def show(fig: go.Figure, *, height: int, alt: str, legend: bool = True) -> None:
     fig.update_layout(
-        template="plotly_dark",
         height=height,
         paper_bgcolor="rgba(0,0,0,0)",
-        plot_bgcolor="#11161B",
-        font={"family": "Inter", "color": "#DCE3E8"},
-        colorway=PLOTLY_COLORWAY,
-        margin={"l": 48, "r": 28, "t": 54, "b": 44},
-        legend={
-            "orientation": "h",
-            "yanchor": "bottom",
-            "y": 1.01,
-            "xanchor": "right",
-            "x": 1,
-            "bgcolor": "rgba(0,0,0,0)",
+        plot_bgcolor=PANEL,
+        font={"family": "Inter", "color": TEXT},
+        margin={"l": 10, "r": 20, "t": 44, "b": 48},
+        showlegend=legend,
+        legend={"orientation": "h", "yanchor": "bottom", "y": 1.02, "x": 0},
+        hoverlabel={"bgcolor": "#1E252D", "bordercolor": GRID, "font": {"color": TEXT}},
+    )
+    fig.update_xaxes(gridcolor=GRID, zeroline=False, automargin=True)
+    fig.update_yaxes(gridcolor=GRID, zeroline=False, automargin=True)
+    st.plotly_chart(fig, width="stretch", config={"displaylogo": False}, alt=alt)
+
+
+def ranking_rows(results: dict[str, Any], names: dict[str, str]) -> list[dict[str, Any]]:
+    adjusted = results["exploratory"]["holm_adjusted_p"]
+    return [
+        {
+            "Score": label,
+            "Mean rank percentile": round(block["mean_rank_pct"], 3),
+            "95% interval": interval(block["bootstrap_ci95_mean_rank_pct"]),
+            "p-value": round(block["permutation_p"], 4),
+            "Holm-adjusted p": round(adjusted[key], 4),
+            "Recall in top 20": f"{block['recall_at']['20']:.0%}",
         }
-        if legend
-        else {"visible": False},
-        hoverlabel={"bgcolor": "#0f172a", "bordercolor": "#334155", "font": {"color": "#e2e8f0"}},
-    )
-    fig.update_xaxes(gridcolor="rgba(220,228,236,.10)", zerolinecolor="rgba(220,228,236,.24)")
-    fig.update_yaxes(gridcolor="rgba(220,228,236,.10)", zerolinecolor="rgba(220,228,236,.24)")
-    return fig
+        for key, label in names.items()
+        for block in [results["registered"]["detectors"][key]]
+    ]
 
 
-@st.cache_data(show_spinner=False, max_entries=16)
-def read_json_cached(path: str) -> dict[str, Any] | None:
-    p = Path(path)
-    if not p.exists():
-        return None
-    return json.loads(p.read_text(encoding="utf-8"))
-
-
-@st.cache_data(show_spinner=False, max_entries=1)
-def load_labels() -> pl.DataFrame:
-    path = ROOT / "data" / "labels" / "sebi_js_interim_order.csv"
-    if not path.exists():
-        return pl.DataFrame()
-    return pl.read_csv(path).with_columns(pl.col("date").str.strptime(pl.Date, "%Y-%m-%d"))
-
-
-@st.cache_data(show_spinner=False, max_entries=2)
-def load_scored() -> pl.DataFrame:
-    path = RESULTS / "tier1_banknifty_scored.parquet"
-    if not path.exists():
-        return pl.DataFrame()
-    return pl.read_parquet(path)
-
-
-@st.cache_data(show_spinner=False, max_entries=4)
-def load_features(index: str) -> pl.DataFrame:
-    path = FEATURES / f"index={index.upper()}" / "features.parquet"
-    if not path.exists():
-        return pl.DataFrame()
-    return pl.read_parquet(path)
-
-
-@st.cache_data(show_spinner=False, max_entries=1)
-def load_deploy_index_frame() -> pl.DataFrame:
-    path = DEPLOY / "index_paths.parquet"
-    if not path.exists():
-        return pl.DataFrame()
-    try:
-        return pl.read_parquet(path)
-    except Exception:
-        return pl.DataFrame()
-
-
-@st.cache_data(show_spinner=False, max_entries=1)
-def load_deploy_heatmap_frame() -> pl.DataFrame:
-    path = DEPLOY / "constituent_heatmaps.parquet"
-    if not path.exists():
-        return pl.DataFrame()
-    try:
-        return pl.read_parquet(path)
-    except Exception:
-        return pl.DataFrame()
-
-
-@st.cache_data(show_spinner=False, max_entries=80)
-def load_day_index_paths(index: str, day_iso: str, beta: float) -> pd.DataFrame:
-    """Load one-day index/market paths, preferring compact deployment artifacts."""
-
-    deploy = load_deploy_index_frame()
-    if deploy.height:
-        frame = deploy.filter(
-            (pl.col("index").cast(pl.String) == index.upper())
-            & (pl.col("date").cast(pl.String) == day_iso)
-        ).sort("time")
-        if frame.height:
-            return frame.select(
-                ["time", "index_cumret", "market_cumret", "residual_cumret"]
-            ).to_pandas()
-
-    from expiry_sentinel.config import index_config
-    from expiry_sentinel.ingest.local import load_minute_bars
-
-    day = date.fromisoformat(day_iso)
-    cfg = index_config(index)
-    frame = load_minute_bars(
-        RAW_MINUTE,
-        dataset="index",
-        symbols={cfg.index, cfg.market_index},
-        start=day,
-        end=day,
-    )
-    if frame.height == 0:
-        return pd.DataFrame()
-    pdf = frame.select(["timestamp", "symbol", "close"]).to_pandas()
-    wide = pdf.pivot_table(index="timestamp", columns="symbol", values="close", aggfunc="last").sort_index()
-    if cfg.index not in wide.columns or cfg.market_index not in wide.columns:
-        return pd.DataFrame()
-    wide = wide[[cfg.index, cfg.market_index]].dropna()
-    if wide.empty:
-        return pd.DataFrame()
-    rets = np.log(wide / wide.shift(1))
-    out = pd.DataFrame(index=wide.index)
-    out["index_cumret"] = rets[cfg.index].fillna(0.0).cumsum()
-    out["market_cumret"] = rets[cfg.market_index].fillna(0.0).cumsum()
-    out["residual_cumret"] = (rets[cfg.index].fillna(0.0) - float(beta) * rets[cfg.market_index].fillna(0.0)).cumsum()
-    out["index_level"] = wide[cfg.index]
-    out["market_level"] = wide[cfg.market_index]
-    return out.reset_index().rename(columns={"timestamp": "time"})
-
-
-@st.cache_data(show_spinner=False, max_entries=32)
-def load_constituent_turnover_heatmap(index: str, day_iso: str, symbols: tuple[str, ...]) -> pd.DataFrame:
-    """Return row-normalized 15-minute constituent turnover shares for a single day."""
-
-    deploy = load_deploy_heatmap_frame()
-    if deploy.height:
-        frame = deploy.filter(
-            (pl.col("index").cast(pl.String) == index.upper())
-            & (pl.col("date").cast(pl.String) == day_iso)
+def ranking_chart(results: dict[str, Any], names: dict[str, str]) -> None:
+    fig = go.Figure()
+    for baseline, color, legend in ((False, BLUE, "Registered detector"), (True, ORANGE, "Simple baseline")):
+        rows = [
+            (label, results["registered"]["detectors"][key])
+            for key, label in names.items()
+            if key.startswith("baseline") == baseline
+        ]
+        means = [b["mean_rank_pct"] for _, b in rows]
+        intervals = [b["bootstrap_ci95_mean_rank_pct"] for _, b in rows]
+        fig.add_trace(
+            go.Scatter(
+                x=means,
+                y=[label for label, _ in rows],
+                mode="markers",
+                name=legend,
+                marker={"color": color, "size": 13, "line": {"color": PANEL, "width": 2}},
+                error_x={
+                    "type": "data",
+                    "symmetric": False,
+                    "array": [hi - m for m, (_, hi) in zip(means, intervals, strict=True)],
+                    "arrayminus": [m - lo for m, (lo, _) in zip(means, intervals, strict=True)],
+                    "color": color,
+                    "thickness": 2,
+                },
+                customdata=[(interval(i), b["permutation_p"]) for i, (_, b) in zip(intervals, rows, strict=True)],
+                hovertemplate="%{y}<br>mean rank %{x:.3f}<br>95% interval %{customdata[0]}<br>p = %{customdata[1]:.4f}<extra></extra>",
+            )
         )
-        if frame.height:
-            pdf = frame.select(["symbol", "bucket", "share"]).to_pandas()
-            pivot = pdf.pivot(index="symbol", columns="bucket", values="share").fillna(0.0)
-            return pivot[sorted(pivot.columns)]
-
-    from expiry_sentinel.ingest.local import load_minute_bars
-
-    day = date.fromisoformat(day_iso)
-    frame = load_minute_bars(RAW_MINUTE, dataset="cash", symbols=set(symbols), start=day, end=day)
-    if frame.height == 0:
-        return pd.DataFrame()
-    pdf = frame.select(["timestamp", "symbol", "close", "volume"]).to_pandas()
-    if pdf.empty:
-        return pd.DataFrame()
-    pdf["turnover"] = pdf["close"].astype(float) * pdf["volume"].astype(float)
-    pdf["bucket"] = pdf["timestamp"].dt.floor("15min").dt.strftime("%H:%M")
-    grouped = pdf.groupby(["symbol", "bucket"], as_index=False)["turnover"].sum()
-    pivot = grouped.pivot(index="symbol", columns="bucket", values="turnover").fillna(0.0)
-    totals = pivot.sum(axis=1).replace(0.0, np.nan)
-    shares = pivot.div(totals, axis=0).fillna(0.0)
-    ordered_cols = sorted(shares.columns)
-    return shares[ordered_cols]
+    fig.add_vline(x=0.5, line={"color": MUTED, "width": 1.5, "dash": "dash"}, annotation_text="chance = 0.5")
+    fig.update_xaxes(range=[0, 1], title="Mean rank percentile of the alleged days (1 = most suspicious)")
+    fig.update_yaxes(categoryorder="array", categoryarray=list(names.values())[::-1])
+    show(fig, height=420, alt="Mean rank percentile with 95% intervals for each score, against chance at 0.5")
 
 
-def labels_pandas() -> pd.DataFrame:
-    labels = load_labels()
-    if labels.height == 0:
-        return pd.DataFrame(columns=["date", "index", "strategy"])
-    return labels.to_pandas()
+def finding_tab(results: dict[str, Any]) -> None:
+    data = results["data"]
+    detectors = results["registered"]["detectors"]
+    score, base = detectors["scorecard_intraday"], detectors["baseline_abs_return_intraday"]
+    power = injection_row(results, "A", "scorecard", 0.3)
+    st.markdown(main_finding(results))
+    cards(
+        [
+            ("Expiry days", str(data["expiry_days"]), f"{data['first_expiry']} to {data['last_expiry']}"),
+            ("Scorecard", f"{score['mean_rank_pct']:.2f}", f"mean rank, p = {score['permutation_p']:.2f}"),
+            ("Absolute return", f"{base['mean_rank_pct']:.2f}", f"mean rank, p = {base['permutation_p']:.4f}"),
+            ("Synthetic reversals found", f"{power['power']:.0%}", "by the scorecard, at 30% added turnover"),
+        ]
+    )
+    group = st.segmented_control(
+        "Alleged pattern", ["Intraday reversal", "Close push"], default="Intraday reversal", key="ranking_group"
+    )
+    close = group == "Close push"
+    names = CLOSE_NAMES if close else NAMES
+    count = data["marking_close_labels"] if close else data["intraday_labels"]
+    note = f"{count} alleged days. " + ("Too few to support a conclusion." if close else "Dots are means; lines are 95% intervals.")
+    heading("Do the scores rank the alleged days high?", note)
+    ranking_chart(results, names)
+    st.dataframe(ranking_rows(results, names), hide_index=True, width="stretch")
+    st.caption(stop_condition(results))
 
 
-def scored_pandas() -> pd.DataFrame:
-    scored = load_scored()
-    if scored.height == 0:
-        return pd.DataFrame()
-    pdf = scored.to_pandas()
-    labels = labels_pandas()
-    if not labels.empty:
-        pdf = pdf.merge(labels[["date", "index", "strategy"]], on=["date", "index"], how="left")
-    else:
-        pdf["strategy"] = np.nan
-    pdf["label_status"] = pdf["strategy"].fillna("unlabeled")
-    return pdf
-
-
-def detector_sort_key(name: str) -> tuple[int, str]:
-    order = {
-        "scorecard_intraday": 0,
-        "anomaly_intraday": 1,
-        "pu_A_02": 2,
-        "pu_A_05": 3,
-        "pu_A_10": 4,
-        "scorecard_marking_close": 5,
-        "anomaly_marking_close": 6,
-        "pu_B_02": 7,
-        "pu_B_05": 8,
-        "pu_B_10": 9,
+def days_tab() -> None:
+    days = load_days()
+    options = {
+        "Rule scorecard, intraday": "scorecard_A",
+        "Rule scorecard, close": "scorecard_B",
+        "Anomaly distance, intraday": "anomaly_A",
+        "Anomaly distance, close": "anomaly_B",
+        "Absolute daily return": "baseline_abs_return",
+        "High-low range": "baseline_range",
     }
-    return (order.get(name, 20), name)
+    choice = st.selectbox("Score", list(options))
+    column = options[choice]
+    heading("Every expiry day, ranked", "A day that is not named is not known to be clean, and a high rank is not an accusation.")
+    fig = go.Figure()
+    for status, color, size in (("Not named", "#7E8994", 8), ("Alleged intraday", ORANGE, 12), ("Alleged close", AQUA, 12)):
+        part = days.filter(pl.col("status") == status)
+        fig.add_trace(
+            go.Scatter(
+                x=part["date"].to_list(),
+                y=part[f"{column}_rank_pct"].to_list(),
+                mode="markers",
+                name=status,
+                marker={"color": color, "size": size, "line": {"color": PANEL, "width": 2}},
+                hovertemplate="%{x|%d %b %Y}<br>rank percentile %{y:.3f}<extra>" + status + "</extra>",
+            )
+        )
+    fig.update_yaxes(range=[-0.02, 1.02], title="Rank percentile")
+    show(fig, height=430, alt=f"Rank percentile of each expiry day by {choice}, with alleged days highlighted")
+
+    heading("One day's features", "How unusual each measure was against the previous 20 expiry days.")
+    dates = days["date"].to_list()
+    named = days.filter(pl.col("status") != "Not named")["date"].to_list()
+    day = st.selectbox(
+        "Expiry day",
+        dates,
+        index=dates.index(named[0]),
+        format_func=lambda d: f"{d:%d %b %Y}" + (" (alleged)" if d in named else ""),
+    )
+    row = days.filter(pl.col("date") == day).row(0, named=True)
+    shown = {name: row[f"{key}_z"] for key, name in FEATURES.items() if row[f"{key}_z"] is not None}
+    fig = go.Figure(
+        go.Bar(
+            x=list(shown.values()),
+            y=list(shown),
+            orientation="h",
+            marker={"color": BLUE},
+            width=0.55,
+            hovertemplate="%{y}: z = %{x:.2f}<extra></extra>",
+        )
+    )
+    fig.add_vline(x=2, line={"color": MUTED, "width": 1.5, "dash": "dash"}, annotation_text="scorecard cut-off = 2")
+    fig.update_yaxes(autorange="reversed")
+    fig.update_xaxes(title="Robust z-score (positive = in the direction of the alleged pattern)")
+    show(fig, height=470, alt=f"Feature z-scores on {day}", legend=False)
+    with st.expander("All expiry days as a table"):
+        st.dataframe(
+            days.select("date", "status", *[f"{c}_rank_pct" for c in options.values()]), hide_index=True, width="stretch"
+        )
 
 
-def detector_rows(payload: dict[str, Any] | None) -> pd.DataFrame:
-    if not payload:
-        return pd.DataFrame()
+def power_chart(results: dict[str, Any], strategy: str) -> None:
+    single = "single_feature_A1" if strategy == "A" else "single_feature_B1_60"
+    injection = results["exploratory"]["injection"]
+    fig = go.Figure()
+    for statistic, color in (("scorecard", BLUE), (single, ORANGE), ("anomaly", AQUA)):
+        rows = sorted(
+            (
+                r
+                for r in injection["rows"]
+                if (r["strategy"], r["design"], r["statistic"]) == (strategy, "randomized", statistic)
+            ),
+            key=lambda r: r["q_fraction"],
+        )
+        fig.add_trace(
+            go.Scatter(
+                x=[f"{r['q_fraction']:.0%}" for r in rows],
+                y=[r["power"] for r in rows],
+                mode="lines+markers",
+                name=STATISTIC_NAMES[statistic],
+                line={"color": color, "width": 2},
+                marker={"size": 9, "line": {"color": PANEL, "width": 2}},
+                customdata=[interval(r["power_ci95"]) for r in rows],
+                hovertemplate="%{y:.1%} flagged (95% interval %{customdata})<extra>%{fullData.name}</extra>",
+            )
+        )
+    limit = injection["alpha"]
+    fig.add_hline(y=limit, line={"color": MUTED, "width": 1.5, "dash": "dash"}, annotation_text=f"false-positive limit = {limit:.0%}")
+    fig.update_yaxes(range=[0, 0.5], tickformat=".0%", title="Synthetic footprints flagged")
+    # Without an explicit type Plotly parses "30%" as the number 30 and drops the labels.
+    fig.update_xaxes(type="category", title="Added turnover, share of the traded window")
+    fig.update_layout(hovermode="x unified")
+    show(fig, height=400, alt="Share of synthetic footprints flagged by size, at one false-positive rate")
+
+
+def robustness_tab(results: dict[str, Any]) -> None:
+    heading(
+        "Could the detectors find a footprint that is really there?",
+        "Synthetic footprints added to real expiry days with random direction and timing. The price impact is assumed, not estimated.",
+    )
+    pattern = st.segmented_control(
+        "Injected pattern", ["Intraday reversal", "Close push"], default="Intraday reversal", key="injected"
+    )
+    power_chart(results, "B" if pattern == "Close push" else "A")
+
+    heading("Placebos and confounds", "Where the alleged days rank among ordinary days, on NIFTY for the same dates, and after controls.")
     rows = []
-    for name, result in sorted(payload.get("detectors", {}).items(), key=lambda kv: detector_sort_key(kv[0])):
-        recall = result.get("recall_at", {}) if isinstance(result, dict) else {}
+    for name, checks in results["registered"]["validity"].items():
+        cross, confound = checks["cross_index_placebo"], checks["confound_residual"]
+        residual = confound.get("residual_label_metrics", {})
         rows.append(
             {
-                "detector": name,
-                "group": result.get("label_group", "—"),
-                "n": result.get("n_labels"),
-                "mean rank": result.get("mean_rank_pct"),
-                "median rank": result.get("median_rank_pct"),
-                "R@10": recall.get("10"),
-                "R@20": recall.get("20"),
-                "R@30": recall.get("30"),
-                "AUROC LB": result.get("auroc_unlabeled_negative_lower_bound"),
-                "perm p": result.get("permutation_p"),
-                "score_column": result.get("score_column"),
+                "Score": name.replace("_", " "),
+                "Percentile among ordinary days": round(checks["nonexpiry_placebo"]["mean_labeled_percentile"], 2),
+                "Mean rank on NIFTY": f"{cross['mean_rank_pct']:.2f} (p = {cross['permutation_p']:.2f})" if cross["available"] else cross["reason"],
+                "Mean rank after controls": f"{residual['mean_rank_pct']:.2f} (p = {residual['permutation_p']:.2f})" if residual else confound["reason"],
             }
         )
-    return pd.DataFrame(rows)
+    st.dataframe(rows, hide_index=True, width="stretch")
+
+    heading("Days flagged at 5%", "Against ordinary trading days, before and after correcting for testing many days.")
+    st.dataframe(
+        [
+            {
+                "Score": name.replace("_", " "),
+                "Flagged": f"{r['flagged_uncorrected']} of {r['n_expiry_days']}",
+                "After correction": r["flagged_after_benjamini_hochberg"],
+                "False positives on held-out ordinary days": f"{r['placebo_false_positive_rate_held_out']:.1%}",
+            }
+            for name, r in results["exploratory"]["flagged_days"].items()
+        ],
+        hide_index=True,
+        width="stretch",
+    )
+
+    heading("Other parameter choices", "Scorecard result for the intraday days under each setting.")
+    st.dataframe(
+        [
+            {
+                "Setting": f"{r['parameter'].replace('_', ' ')}: {r['setting']}",
+                "In the registered plan": "yes" if r["registered"] else "no",
+                "Mean rank percentile": round(r["scorecard_intraday"]["mean_rank_pct"], 3),
+                "p-value": round(r["scorecard_intraday"]["permutation_p"], 3),
+            }
+            for r in load_json("sensitivity_banknifty.json")["rows"]
+        ],
+        hide_index=True,
+        width="stretch",
+    )
 
 
-def feature_z_frame(row: pd.Series, strategy: str) -> pd.DataFrame:
-    prefixes = ("A",) if strategy == "A" else ("B",) if strategy == "B" else ("A", "B")
-    rows = []
-    for col in row.index:
-        if col.endswith("_z") and col[0] in prefixes:
-            value = row.get(col)
-            if value is not None and np.isfinite(value):
-                rows.append({"feature": col[:-2], "z": float(value)})
-    return pd.DataFrame(rows).sort_values("z")
-
-
-def score_column_options() -> dict[str, str]:
-    return {
-        "Scorecard · intraday": "scorecard_A_score",
-        "Scorecard · close": "scorecard_B_score",
-        "Anomaly · intraday": "anomaly_A_score",
-        "Anomaly · close": "anomaly_B_score",
-        "PU 5% · intraday": "pu_A_05_score",
-        "PU 5% · close": "pu_B_05_score",
-        "Baseline · abs return": "baseline_abs_return_score",
-        "Baseline · turnover": "baseline_turnover_score",
-    }
-
-
-def hero() -> None:
-    eval_payload = read_json_cached(str(RESULTS / "tier1_banknifty.json"))
-    freeze = read_json_cached(str(RESULTS / "preregistration_freeze.json")) or {}
-    logo_path = ROOT / "app" / "assets" / "expiry-sentinel-logo.svg"
-    logo_svg = logo_path.read_text(encoding="utf-8") if logo_path.exists() else ""
-    generated = (eval_payload or {}).get("metadata", {}).get("generated_at", "—")
-    hash_short = str(freeze.get("sha256", "unfrozen"))[:12]
-    scroll_text = "PUBLIC DATA • EXPIRY FORENSICS • NO ATTRIBUTION • "
+def method_tab(results: dict[str, Any]) -> None:
+    data = results["data"]
     st.markdown(
         f"""
-        <div class="hero">
-          <div class="hero-brand">{logo_svg}</div>
-          <div class="hero-core">
-            <div class="eyebrow">Public-market surveillance research</div>
-            <h1>Expiry<br/><span class="invert">Sentinel</span></h1>
-            <div class="hero-sub">
-              Forensic visualization of whether expiry-day patterns alleged in SEBI's interim order leave measurable
-              footprints in public minute-level prices, volumes and derivatives data. The interface is deliberately
-              non-attributive: it ranks market patterns, never traders.
-            </div>
-            <div class="chip-row">
-              <span class="chip"><span class="dot"></span>Tier-1 real data</span>
-              <span class="chip"><span class="dot"></span>103 primary expiry days</span>
-              <span class="chip"><span class="dot"></span>Freeze {esc(hash_short)}</span>
-              <span class="chip"><span class="dot"></span>Generated {esc(str(generated)[:19])}</span>
-            </div>
-          </div>
-          <div class="hero-meta">
-            <div class="meta-left">Based in public data<br/>Minute bars + bhavcopy<br/>Positive-unlabeled evaluation</div>
-            <div class="scroll-spinner" aria-hidden="true">
-              <svg viewBox="0 0 144 144">
-                <defs><path id="scrollCircle" d="M72,72 m-52,0 a52,52 0 1,1 104,0 a52,52 0 1,1 -104,0"/></defs>
-                <text><textPath href="#scrollCircle">{esc(scroll_text)}</textPath></text>
-              </svg>
-              <div class="scroll-arrow">↓</div>
-            </div>
-            <div class="meta-right">Expiry-day footprint lab<br/>BANKNIFTY / NIFTY<br/>Patterns, never traders</div>
-          </div>
-        </div>
-        <div class="focus-strip" aria-label="Research scope summary">
-          <div class="focus-item"><div class="focus-label">01 / Scope</div><div class="focus-value">Expiry-day forensics</div></div>
-          <div class="focus-item"><div class="focus-label">02 / Evidence</div><div class="focus-value">Public minute data</div></div>
-          <div class="focus-item"><div class="focus-label">03 / Patterns</div><div class="focus-value">Reversal + close</div></div>
-          <div class="focus-item"><div class="focus-label">04 / Boundary</div><div class="focus-value">No attribution</div></div>
-        </div>
-        <div class="warning-strip"><strong>Research limitation:</strong> {esc(BANNER)}</div>
-        """,
-        unsafe_allow_html=True,
+**Data.** {data['minute_bars_total']:,} one-minute bars for index members and indices, plus NSE end-of-day files.
+Index membership is the membership of each day, and weights are estimated from the previous 20 days.
+
+**Labels.** {data['intraday_labels']} intraday and {data['marking_close_labels']} close days from Table 44 of
+[SEBI's interim order]({ORDER}). SEBI chose them for high profit, so they are not a random sample.
+
+**Plan.** Features, thresholds and tests were frozen before the first evaluation. The labels were already
+public by then, and no outside party holds a timestamp, so treat it as a frozen plan rather than an
+independent pre-registration. Later analyses are marked exploratory.
+
+**Why no price charts?** Upstox's terms do not allow its data to be shown to others, so this site carries only
+daily statistics computed from it.
+
+[Code]({REPO}) · [Full report]({REPO}/blob/master/docs/REPORT.md) ·
+[Departures from the plan]({REPO}/blob/master/docs/DEVIATIONS.md) ·
+[Frozen plan]({REPO}/blob/master/docs/PREREGISTRATION.md)
+"""
     )
-
-
-def overview_tab(eval_payload: dict[str, Any] | None, holdout: dict[str, Any] | None, qa: dict[str, Any] | None) -> None:
-    primary = (eval_payload or {}).get("detectors", {}).get("scorecard_intraday", {})
-    close = (eval_payload or {}).get("detectors", {}).get("scorecard_marking_close", {})
-    feature_qa = (qa or {}).get("feature_table", {}) if isinstance((qa or {}).get("feature_table"), dict) else {}
-    holdout_metric = (holdout or {}).get("scorecard_marking_close", {}) if holdout else {}
-    metric_grid(
-        [
-            metric_card("Median label rank", fmt(primary.get("median_rank_pct")), "chance ≈ 0.500", COLORS["red"]),
-            metric_card("Permutation p", fmt(primary.get("permutation_p"), 4), "10,000 shuffles", COLORS["amber"]),
-            metric_card("Expiry population", fmt_int((eval_payload or {}).get("population", {}).get("expiry_days")), "BANKNIFTY primary window", COLORS["cyan"]),
-            metric_card("Close-pattern median", fmt(close.get("median_rank_pct")), "3 BANKNIFTY labels", COLORS["violet"]),
-            metric_card("Holdout median", fmt(holdout_metric.get("median_rank_pct")), "NIFTY May 2025", COLORS["green"]),
-            metric_card("Missing minutes", fmt(100.0 * float(feature_qa.get("mean_missing_share", 0.0)), 2) + "%", "feature-table mean", COLORS["blue"]),
-        ]
-    )
-
-    st.markdown(
-        """
-        <div class="verdict">
-          <strong>Headline: negative to mixed.</strong>
-          <p>The transparent Strategy-A scorecard did not rank the labeled intraday days near the top of expiry days
-          (median rank percentile 0.345, permutation p 0.259). The trivial absolute-return baseline performed much
-          better, which means the labels are strongly associated with volatile days but does not validate the more
-          specific alleged manipulation footprint. This is not evidence for or against the underlying allegations;
-          it is a statement about what this public-data detector can measure.</p>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
-
-    modules = [
-        ("01", "Transparent scorecard", ["Frozen thresholds", "Strategy A+B", "Interpretable"]),
-        ("02", "Robust anomaly rank", ["MCD distance", "Positive direction", "No labels"]),
-        ("03", "PU classification", ["Prior sensitivity", "8-feature cap", "Leave-one-label-out"]),
-        ("04", "Validity engine", ["Placebos", "Confounds", "Injection power"]),
-    ]
-    service_html = "".join(
-        '<div class="service-item">'
-        f'<div class="service-index">{num}</div>'
-        f'<div><div class="service-title">{esc(title)}</div><div class="service-tags">'
-        + "".join(f'<span class="service-tag">{esc(tag)}</span>' for tag in tags)
-        + '</div></div><div class="service-arrow">↗</div></div>'
-        for num, title, tags in modules
-    )
-    st.markdown(f'<div class="service-list">{service_html}</div>', unsafe_allow_html=True)
-
-    left, right = st.columns([1.15, 0.85], gap="large")
-    detectors = detector_rows(eval_payload)
-    with left:
-        panel_start("Detector leaderboard", "Mean rank percentile of labeled days; dashed lines mark chance and the pre-registered 0.65 stop threshold.")
-        if not detectors.empty:
-            show = detectors[detectors["detector"].str.contains("scorecard|anomaly|pu_", regex=True)].copy()
-            fig = px.bar(
-                show.sort_values("mean rank"),
-                x="mean rank",
-                y="detector",
-                orientation="h",
-                color="group",
-                color_discrete_map={"intraday": COLORS["cyan"], "marking_close": COLORS["violet"]},
-                hover_data=["median rank", "perm p", "AUROC LB"],
-            )
-            fig.add_vline(x=0.5, line_dash="dot", line_color="#94a3b8", annotation_text="chance")
-            fig.add_vline(x=0.65, line_dash="dash", line_color=COLORS["amber"], annotation_text="stop threshold")
-            style_fig(fig, height=500)
-            plot(fig, 500, alt="Transparent and model-based detectors mostly fail to rank labeled days above chance.")
-        else:
-            st.info("No evaluation artifact found.")
-        panel_end()
-
-    with right:
-        panel_start("Recall frontier", "Recall among labeled days at top-k expiry-day ranks.")
-        if not detectors.empty:
-            focus = detectors[detectors["detector"].isin([
-                "scorecard_intraday",
-                "anomaly_intraday",
-                "pu_A_05",
-                "baseline_abs_return_intraday",
-                "baseline_turnover_intraday",
-            ])]
-            long = []
-            for _, r in focus.iterrows():
-                for k in (10, 20, 30):
-                    long.append({"detector": r["detector"], "k": k, "recall": r[f"R@{k}"]})
-            fig = px.line(pd.DataFrame(long), x="k", y="recall", color="detector", markers=True)
-            fig.update_xaxes(type="category", title="top-k expiry days")
-            fig.update_yaxes(range=[0, 1.02], title="recall")
-            style_fig(fig, height=500)
-            plot(fig, 500, alt="Recall remains incomplete even at the top thirty expiry-day ranks.")
-        panel_end()
-
-    panel_start("Primary population map", "Every primary expiry day. Labeled days are colored by their SEBI-order strategy; unlabeled days are not confirmed clean.")
-    scored = scored_pandas()
-    if not scored.empty:
-        fig = px.scatter(
-            scored,
-            x="date",
-            y="scorecard_A_rank_pct",
-            color="label_status",
-            symbol="label_status",
-            color_discrete_map={"intraday": COLORS["cyan"], "marking_close": COLORS["violet"], "unlabeled": "rgba(140,152,164,.72)"},
-            hover_data=["scorecard_A_score", "scorecard_A_top_features", "index_day_return", "india_vix_level"],
-            opacity=0.88,
-        )
-        fig.update_traces(marker={"size": 10, "line": {"width": 0.7, "color": "rgba(255,255,255,.35)"}})
-        fig.update_yaxes(title="Strategy-A scorecard rank percentile", range=[0, 1.03])
-        style_fig(fig, height=470)
-        plot(fig, 470, alt="Labeled days are dispersed through the scorecard rank distribution rather than clustered near one.")
-    panel_end()
-
-
-def expiry_tab() -> None:
-    scored = scored_pandas()
-    if scored.empty:
-        st.info("No scored feature population found.")
-        return
-
-    controls = st.columns([1.15, 0.8, 1.1])
-    options = score_column_options()
-    with controls[0]:
-        selected_label = st.selectbox("Detector / score", list(options), index=0, key="intel_score")
-    score_col = options[selected_label]
-    with controls[1]:
-        strategy = st.radio("Feature family", ["A", "B"], horizontal=True, key="intel_family", format_func=lambda x: "Strategy A" if x == "A" else "Strategy B")
-    with controls[2]:
-        top_n = st.slider("Heatmap rows", min_value=10, max_value=60, value=30, step=5, key="intel_heatmap_rows")
-
-    zcols = [c for c in scored.columns if c.endswith("_z") and c.startswith(strategy)]
-    rank_col = score_col.replace("_score", "_rank_pct")
-    if rank_col not in scored.columns:
-        rank_col = score_col
-
-    panel_start("Score surface", "Labeled and unlabeled expiry days. High score is a pattern flag only; it is never attribution.")
-    fig = px.scatter(
-        scored,
-        x="date",
-        y=score_col,
-        color="label_status",
-        symbol="label_status",
-        size=rank_col if rank_col in scored.columns else None,
-        color_discrete_map={"intraday": COLORS["cyan"], "marking_close": COLORS["violet"], "unlabeled": "rgba(140,152,164,.68)"},
-        hover_data=["date", score_col, rank_col, "control_expiry_type", "index_day_return"],
-    )
-    fig.update_yaxes(title=selected_label)
-    style_fig(fig, height=480)
-    plot(fig, 480, alt="Expiry-day scores over time with labeled days highlighted among unlabeled days.")
-    panel_end()
-
-    left, right = st.columns([1.2, 0.8], gap="large")
-    with left:
-        panel_start("Feature fingerprint heatmap", f"Top {top_n} rows by the selected score; values are robust z-scores.")
-        work = scored.dropna(subset=[score_col]).sort_values(score_col, ascending=False).head(top_n).copy()
-        if zcols and not work.empty:
-            heat = work.set_index(work["date"].astype(str))[zcols].astype(float)
-            heat.columns = [c[:-2] for c in heat.columns]
-            fig = px.imshow(
-                heat,
-                aspect="auto",
-                color_continuous_scale=[[0.0,"#7FA8C9"],[0.5,"#171D23"],[1.0,"#FF8A3D"]],
-                zmin=-4,
-                zmax=4,
-                labels={"color": "z"},
-            )
-            style_fig(fig, height=max(430, 22 * len(heat)), legend=False)
-            plot(fig, max(430, 22 * len(heat)), alt="High-scoring days show heterogeneous feature fingerprints rather than one uniform pattern.")
-        panel_end()
-
-    with right:
-        panel_start("Distribution separation", "Labeled versus unlabeled score distributions; unlabeled does not mean clean.")
-        fig = px.histogram(
-            scored.dropna(subset=[score_col]),
-            x=score_col,
-            color="label_status",
-            nbins=30,
-            marginal="box",
-            barmode="overlay",
-            opacity=0.68,
-            color_discrete_map={"intraday": COLORS["cyan"], "marking_close": COLORS["violet"], "unlabeled": "#8C98A4"},
-        )
-        style_fig(fig, height=430)
-        plot(fig, 430, alt="Labeled and unlabeled expiry-day score distributions overlap substantially.")
-        panel_end()
-
-    panel_start("Highest-scoring unlabeled expiry days", "Presented strictly as high-score public-data patterns, without attribution.")
-    table_cols = [
-        "date",
-        score_col,
-        rank_col,
-        "scorecard_A_top_features" if strategy == "A" else "scorecard_B_top_features",
-        "index_day_return",
-        "india_vix_level",
-        "control_expiry_type",
-    ]
-    table_cols = [c for c in table_cols if c in scored.columns]
-    unlabeled = scored[scored["label_status"].eq("unlabeled")].sort_values(score_col, ascending=False).head(20)
-    st.dataframe(unlabeled[table_cols], width="stretch", hide_index=True, alt="Highest-scoring unlabeled expiry days without any attribution")
-    panel_end()
-
-
-def parse_changepoint(value: object) -> time:
-    try:
-        return time.fromisoformat(str(value))
-    except Exception:
-        return time(11, 45)
-
-
-def intraday_chart(paths: pd.DataFrame, changepoint_value: object, beta: float) -> go.Figure:
-    fig = go.Figure()
-    x = pd.to_datetime(paths["time"])
-    fig.add_trace(
-        go.Scatter(
-            x=x,
-            y=paths["residual_cumret"] * 100,
-            name="market-adjusted residual",
-            line={"color": COLORS["cyan"], "width": 3},
-        )
-    )
-    fig.add_trace(
-        go.Scatter(
-            x=x,
-            y=paths["index_cumret"] * 100,
-            name="index cumulative return",
-            line={"color": COLORS["violet"], "width": 1.8},
-            opacity=0.82,
-        )
-    )
-    fig.add_trace(
-        go.Scatter(
-            x=x,
-            y=paths["market_cumret"] * 100,
-            name="market cumulative return",
-            line={"color": "#94a3b8", "width": 1.5, "dash": "dot"},
-            opacity=0.78,
-        )
-    )
-    cp = parse_changepoint(changepoint_value)
-    if len(x):
-        cp_ts = x.iloc[0].replace(hour=cp.hour, minute=cp.minute, second=0, microsecond=0)
-        fig.add_vline(x=cp_ts, line_color=COLORS["amber"], line_width=2, line_dash="dash", annotation_text="changepoint")
-        close_start = x.iloc[0].replace(hour=14, minute=30, second=0, microsecond=0)
-        close_end = x.iloc[0].replace(hour=15, minute=30, second=0, microsecond=0)
-        fig.add_vrect(x0=close_start, x1=close_end, fillcolor=COLORS["red"], opacity=0.07, line_width=0, annotation_text="close window")
-    fig.update_yaxes(title=f"cumulative log return / residual, % (β={beta:.2f})")
-    return style_fig(fig, height=480)
-
-
-def day_tab() -> None:
-    bank_scored = scored_pandas()
-    bank = bank_scored.copy() if not bank_scored.empty else load_features("BANKNIFTY").to_pandas()
-    nifty = load_features("NIFTY").to_pandas()
-    datasets = {"BANKNIFTY": bank, "NIFTY": nifty}
-    controls = st.columns([0.75, 1.2, 0.8])
-    with controls[0]:
-        index = st.selectbox("Index", list(datasets), index=0, key="day_index")
-    df = datasets[index].copy()
-    if df.empty:
-        st.info(f"No feature table for {index}.")
-        return
-    df["_day"] = pd.to_datetime(df["date"]).dt.date
-    dates = sorted(df["_day"].unique())
-    default_day = date(2024, 1, 17) if index == "BANKNIFTY" and date(2024, 1, 17) in set(dates) else dates[-1]
-    default_pos = list(dates).index(default_day)
-    with controls[1]:
-        day = st.selectbox("Trading day", dates, index=default_pos, key="day_date", format_func=lambda d: pd.Timestamp(d).strftime("%d %b %Y · %a"))
-    with controls[2]:
-        forensic_mode = st.radio("Focus", ["A", "B", "All"], horizontal=True, key="day_focus")
-
-    row = df.loc[df["_day"].eq(day)].iloc[0]
-    a_score = row.get("scorecard_A_score", np.nan)
-    b_score = row.get("scorecard_B_score", np.nan)
-    metric_grid(
-        [
-            metric_card("Strategy-A score", fmt(a_score, 0), row.get("scorecard_A_top_features", "transparent rule hits") or "transparent rule hits", COLORS["cyan"]),
-            metric_card("Strategy-B score", fmt(b_score, 0), row.get("scorecard_B_top_features", "transparent rule hits") or "transparent rule hits", COLORS["violet"]),
-            metric_card("Changepoint", str(row.get("changepoint_time", "—"))[:5], "data-detected split", COLORS["amber"]),
-            metric_card("Missing minutes", fmt(100.0 * float(row.get("missing_share", 0.0) or 0.0), 2) + "%", f"{fmt_int(row.get('missing_bars', 0))} bars", COLORS["green"]),
-            metric_card("Beta", fmt(row.get("beta"), 2), "market adjustment", COLORS["blue"]),
-            metric_card("VIX", fmt(row.get("india_vix_level"), 2), fmt(row.get("india_vix_change"), 2) + " Δ", COLORS["red"]),
-        ]
-    )
-
-    reason = row.get("scorecard_A_reason") if forensic_mode == "A" else row.get("scorecard_B_reason") if forensic_mode == "B" else row.get("scorecard_A_reason")
-    if isinstance(reason, str) and reason:
-        st.markdown(f'<div class="reason-box">{esc(reason)}</div>', unsafe_allow_html=True)
-
-    left, right = st.columns([1.18, 0.82], gap="large")
-    with left:
-        panel_start("Intraday path", "Index, broad-market path, and beta-adjusted residual. The amber line is the data-detected changepoint; red shading marks 14:30-15:30.")
-        beta = float(row.get("beta", 1.0) if np.isfinite(row.get("beta", np.nan)) else 1.0)
-        paths = load_day_index_paths(index, pd.Timestamp(day).date().isoformat(), beta)
-        if not paths.empty:
-            fig = intraday_chart(paths, row.get("changepoint_time"), beta)
-            plot(fig, 480, alt="Beta-adjusted residual path with the data-detected changepoint and late close window.")
-        else:
-            st.info("Minute index bars are unavailable for this date.")
-        panel_end()
-
-    with right:
-        panel_start("Feature z-score fingerprint", "Thresholds at ±2 are the frozen transparent-scorecard cutoffs.")
-        zdf = feature_z_frame(row, forensic_mode)
-        if not zdf.empty:
-            zdf["direction"] = np.where(zdf["z"] >= 0, "positive", "negative")
-            fig = px.bar(
-                zdf,
-                x="z",
-                y="feature",
-                orientation="h",
-                color="direction",
-                color_discrete_map={"positive": COLORS["cyan"], "negative": COLORS["violet"]},
-            )
-            fig.add_vline(x=2, line_dash="dash", line_color=COLORS["amber"])
-            fig.add_vline(x=-2, line_dash="dash", line_color=COLORS["amber"])
-            style_fig(fig, height=480, legend=False)
-            plot(fig, 480, alt="Feature z-scores compared against the frozen plus-or-minus-two thresholds.")
-        else:
-            st.info("No finite z-scores for this row.")
-        panel_end()
-
-    left2, right2 = st.columns([1.05, 0.95], gap="large")
-    with left2:
-        panel_start("Constituent turnover heatmap", "Each row is normalized within that constituent, highlighting when during the session turnover concentrated.")
-        symbols = row.get("constituent_symbols")
-        if isinstance(symbols, np.ndarray):
-            symbols = symbols.tolist()
-        if isinstance(symbols, (list, tuple)) and symbols:
-            heat = load_constituent_turnover_heatmap(index, pd.Timestamp(day).date().isoformat(), tuple(str(x) for x in symbols))
-            if not heat.empty:
-                top_symbols = list(symbols)
-                heat = heat.reindex([s for s in top_symbols if s in heat.index])
-                fig = px.imshow(
-                    heat,
-                    aspect="auto",
-                    color_continuous_scale=[[0.0,"#171D23"],[0.65,"#C75A1E"],[1.0,"#FFB07A"]],
-                    labels={"color": "share of symbol day turnover"},
-                )
-                style_fig(fig, height=max(420, 22 * len(heat)), legend=False)
-                plot(fig, max(420, 22 * len(heat)), alt="Fifteen-minute constituent turnover concentration across the trading session.")
-            else:
-                st.info("Constituent minute bars unavailable for this date.")
-        panel_end()
-
-    with right2:
-        panel_start("Pre-changepoint constituent footprint", "Stored point-in-time per-symbol pre-turnover and estimated weights.")
-        turnovers = row.get("pre_turnover_by_symbol")
-        weights = row.get("constituent_weights")
-        if isinstance(turnovers, np.ndarray):
-            turnovers = turnovers.tolist()
-        if isinstance(weights, np.ndarray):
-            weights = weights.tolist()
-        if isinstance(symbols, (list, tuple)) and isinstance(turnovers, (list, tuple)) and len(symbols) == len(turnovers):
-            fp = pd.DataFrame(
-                {
-                    "symbol": list(symbols),
-                    "pre-turnover ₹bn": np.asarray(turnovers, dtype=float) / 1e9,
-                    "estimated weight": np.asarray(weights, dtype=float) if isinstance(weights, (list, tuple)) and len(weights) == len(turnovers) else np.nan,
-                }
-            ).sort_values("pre-turnover ₹bn", ascending=True)
-            fig = px.bar(
-                fp,
-                x="pre-turnover ₹bn",
-                y="symbol",
-                orientation="h",
-                color="estimated weight",
-                color_continuous_scale=[[0.0,"#171D23"],[0.65,"#C75A1E"],[1.0,"#FFB07A"]],
-            )
-            style_fig(fig, height=max(420, 22 * len(fp)), legend=False)
-            plot(fig, max(420, 22 * len(fp)), alt="Pre-changepoint turnover is concentrated in the heaviest index constituents.")
-        panel_end()
-
-    panel_start("Raw row audit", "Exact feature/control values used for this day.")
-    audit_cols = [
-        "date",
-        "day_type",
-        "control_expiry_type",
-        "index_day_return",
-        "market_day_return",
-        "overnight_gap",
-        "index_intraday_range",
-        "level_1430",
-        "settlement_value",
-        "total_constituent_turnover",
-        "residual_volatility",
-        "weight_fallback",
-        "beta_fallback",
-    ]
-    audit = row[[c for c in audit_cols if c in row.index]].to_frame("value").reset_index().rename(columns={"index": "field"})
-    audit["value"] = audit["value"].map(lambda x: "" if x is None else str(x))
-    st.dataframe(audit, width="stretch", hide_index=True, alt="Exact feature and control values for the selected trading day")
-    panel_end()
-
-
-def evaluation_tab(eval_payload: dict[str, Any] | None) -> None:
-    detectors = detector_rows(eval_payload)
-    if detectors.empty:
-        st.info("No frozen evaluation artifact found.")
-        return
-
-    panel_start("Frozen evaluation matrix", "All fitted/fixed detectors and trivial baselines. AUROC is a lower bound because unlabeled days are not confirmed negatives.")
-    display = detectors.drop(columns=["score_column"]).copy()
-    for col in ["mean rank", "median rank", "R@10", "R@20", "R@30", "AUROC LB", "perm p"]:
-        display[col] = display[col].map(lambda x, col=col: fmt(x, 4 if col == "perm p" else 3))
-    st.dataframe(display, width="stretch", hide_index=True, alt="Frozen detector evaluation metrics including rank, recall, AUROC lower bound, and permutation significance")
-    panel_end()
-
-    left, right = st.columns([1.1, 0.9], gap="large")
-    with left:
-        panel_start("Label rank distribution", "Each point is one labeled day under the selected detector.")
-        choices = detectors["detector"].tolist()
-        default_idx = choices.index("scorecard_intraday") if "scorecard_intraday" in choices else 0
-        det = st.selectbox("Detector", choices, index=default_idx, key="eval_detector")
-        scored = scored_pandas()
-        row = detectors.loc[detectors["detector"].eq(det)].iloc[0]
-        score_col = row["score_column"]
-        group = row["group"]
-        label_names = {"intraday": "intraday", "marking_close": "marking_close"}
-        label_strategy = label_names.get(group, "intraday")
-        subset = scored[scored["strategy"].eq(label_strategy)].copy()
-        rank_col = str(score_col).replace("_score", "_rank_pct")
-        if rank_col in subset.columns and not subset.empty:
-            subset["date_label"] = subset["date"].astype(str)
-            fig = px.scatter(
-                subset.sort_values(rank_col),
-                x=rank_col,
-                y="date_label",
-                color=rank_col,
-                color_continuous_scale=[[0.0,"#171D23"],[0.65,"#C75A1E"],[1.0,"#FFB07A"]],
-                hover_data=[score_col],
-            )
-            fig.update_traces(marker={"size": 12, "line": {"width": 0.8, "color": "rgba(255,255,255,.45)"}})
-            fig.add_vline(x=0.5, line_dash="dot", line_color="#94a3b8")
-            fig.add_vline(x=0.65, line_dash="dash", line_color=COLORS["amber"])
-            fig.update_xaxes(title="rank percentile within expiry population", range=[0, 1.02])
-            style_fig(fig, height=max(420, 28 * len(subset)), legend=False)
-            plot(fig, max(420, 28 * len(subset)), alt="Individual labeled-day rank percentiles under the selected detector.")
-        else:
-            st.info("Rank column unavailable for this detector.")
-        panel_end()
-
-    with right:
-        panel_start("Injection power", "Real low-score expiry days injected with the square-root impact model; feature-level detection power, not attribution.")
-        inj_rows = []
-        for strategy in ("A", "B"):
-            payload = read_json_cached(str(RESULTS / f"injection_{strategy}_power.json")) or {}
-            for r in payload.get("rows", []):
-                inj_rows.append({"strategy": strategy, "Q/ADV": r.get("q_fraction"), "power": r.get("power"), "n": r.get("n")})
-        if inj_rows:
-            inj = pd.DataFrame(inj_rows)
-            fig = px.line(inj, x="Q/ADV", y="power", color="strategy", markers=True)
-            fig.update_xaxes(type="category")
-            fig.update_yaxes(range=[0, 1.02])
-            style_fig(fig, height=360)
-            plot(fig, 360, alt="Detection power rises only gradually as injected participation increases.")
-        panel_end()
-
-        panel_start("Baseline sensitivity", "Median rank / permutation p across baseline-window and labeled-exclusion variants.")
-        sens = read_json_cached(str(RESULTS / "sensitivity_banknifty_baselines.json")) or {}
-        rows = []
-        for r in sens.get("rows", []):
-            intra = r.get("intraday", {}) if isinstance(r.get("intraday"), dict) else {}
-            close = r.get("marking_close", {}) if isinstance(r.get("marking_close"), dict) else {}
-            rows.append(
-                {
-                    "window": r.get("baseline_window"),
-                    "exclude labels": r.get("exclude_labeled_from_baseline"),
-                    "A median": intra.get("median_rank_pct"),
-                    "A p": intra.get("permutation_p"),
-                    "B median": close.get("median_rank_pct"),
-                    "B p": close.get("permutation_p"),
-                }
-            )
-        if rows:
-            sdf = pd.DataFrame(rows)
-            for col in ["A median", "A p", "B median", "B p"]:
-                sdf[col] = sdf[col].map(lambda x, col=col: fmt(x, 4 if col.endswith(" p") else 3))
-            st.dataframe(sdf, width="stretch", hide_index=True, alt="Sensitivity of detector ranks to baseline window and exclusion of labeled days")
-        panel_end()
-
-    panel_start("Validity diagnostics", "Machine-generated placebo/confound diagnostics from the frozen evaluation artifact.")
-    validity = (eval_payload or {}).get("validity", {})
-    rows = []
-    for name, value in sorted(validity.items()):
-        if isinstance(value, dict):
-            rows.append(
-                {
-                    "check": name,
-                    "available": str(value.get("available", "nested")),
-                    "headline": json.dumps(value, default=str)[:260] + ("…" if len(json.dumps(value, default=str)) > 260 else ""),
-                }
-            )
-        else:
-            rows.append({"check": name, "available": "note", "headline": str(value)})
-    st.dataframe(pd.DataFrame(rows), width="stretch", hide_index=True, alt="Machine-generated placebo and confound validity diagnostics")
-    panel_end()
-
-
-def qa_tab(qa: dict[str, Any] | None) -> None:
-    if not qa:
-        st.info("No data_qa.json artifact found.")
-        return
-    feature = qa.get("feature_table", {}) if isinstance(qa.get("feature_table"), dict) else {}
-    metric_grid(
-        [
-            metric_card("Feature rows", fmt_int(feature.get("rows")), "BANKNIFTY full stored table", COLORS["cyan"]),
-            metric_card("Expiry rows", fmt_int(feature.get("expiry_rows")), "all stored expiry rows", COLORS["violet"]),
-            metric_card("Mean missing", fmt(100.0 * float(feature.get("mean_missing_share", 0.0)), 2) + "%", "minute slots", COLORS["green"]),
-            metric_card("Weight fallback", fmt(100.0 * float(feature.get("weight_fallback_share", 0.0)), 2) + "%", "rows", COLORS["amber"]),
-            metric_card("Beta fallback", fmt(100.0 * float(feature.get("beta_fallback_share", 0.0)), 2) + "%", "rows", COLORS["orange"]),
-            metric_card("QA symbols", fmt_int(len(qa.get("cash_minute_bars", []))), "cash minute series", COLORS["blue"]),
-        ]
-    )
-
-    left, right = st.columns([1.1, 0.9], gap="large")
-    cash = pd.DataFrame(qa.get("cash_minute_bars", []))
-    with left:
-        panel_start("Coverage distribution", "Missing one-minute rows by cash symbol. Some post-May-2025 files are partial because regime ingestion was stopped.")
-        if not cash.empty:
-            cash["missing_pct"] = cash["missing_share"].astype(float) * 100
-            fig = px.histogram(cash, x="missing_pct", nbins=30, marginal="box", color_discrete_sequence=[COLORS["cyan"]])
-            fig.update_xaxes(title="missing minute share, %")
-            style_fig(fig, height=400)
-            plot(fig, 400, alt="Most cash symbols have low missing-minute shares, with a small imperfect tail.")
-        panel_end()
-
-    with right:
-        panel_start("Z-score completeness", "Share of feature rows with finite z-scores. B5 is sparse because prior-day strike OI is not always available.")
-        zcomp = feature.get("z_completeness", {}) if isinstance(feature.get("z_completeness"), dict) else {}
-        if zcomp:
-            zdf = pd.DataFrame({"feature": list(zcomp), "completeness": [float(v) for v in zcomp.values()]}).sort_values("completeness")
-            fig = px.bar(zdf, x="completeness", y="feature", orientation="h", color="completeness", color_continuous_scale=[[0.0,"#171D23"],[0.65,"#C75A1E"],[1.0,"#FFB07A"]])
-            fig.update_xaxes(range=[0, 1.02])
-            style_fig(fig, height=430, legend=False)
-            plot(fig, 430, alt="Most feature z-scores are complete, while strike-crossing coverage is much sparser.")
-        panel_end()
-
-    panel_start("Lowest-coverage series", "Raw minute-bar QA table sorted by missing share.")
-    if not cash.empty:
-        cols = ["symbol", "first_date", "last_date", "trading_days", "rows", "missing_share", "zero_volume_rows", "duplicate_symbol_timestamp_rows"]
-        show = cash.sort_values("missing_share", ascending=False).head(25)[[c for c in cols if c in cash.columns]].copy()
-        if "missing_share" in show:
-            show["missing_share"] = show["missing_share"].map(lambda x: fmt(100 * float(x), 3) + "%")
-        st.dataframe(show, width="stretch", hide_index=True, alt="Raw minute-bar series with the weakest coverage")
-    notes = qa.get("notes", [])
-    if notes:
-        st.markdown('<div class="small-note">' + "<br/>".join("• " + esc(x) for x in notes) + "</div>", unsafe_allow_html=True)
-    panel_end()
-
-
-def methods_tab(holdout: dict[str, Any] | None) -> None:
-    left, right = st.columns([1.05, 0.95], gap="large")
-    with left:
-        panel_start("One-time holdout", "NIFTY May 2025 was scored once after the primary BANKNIFTY evaluation using only the fixed transparent scorecard.")
-        if holdout:
-            rows = pd.DataFrame(holdout.get("rows", []))
-            if not rows.empty:
-                st.dataframe(rows, width="stretch", hide_index=True, alt="One-time NIFTY holdout scores and non-attributive explanations")
-            metric = holdout.get("scorecard_marking_close", {})
-            st.markdown(
-                f'<div class="reason-box">Mean rank percentile <strong>{esc(fmt(metric.get("mean_rank_pct")))}</strong>; '
-                f'median <strong>{esc(fmt(metric.get("median_rank_pct")))}</strong>; permutation p '
-                f'<strong>{esc(fmt(metric.get("permutation_p"), 4))}</strong>. The result is weak/mixed.</div>',
-                unsafe_allow_html=True,
-            )
-        panel_end()
-
-        panel_start("Methodological guardrails", "The evaluation is positive-unlabeled, small-sample and non-attributive by design.")
-        st.markdown(
-            """
-            - Labels are allegations from an ex-parte interim order, not final findings.
-            - Labels are a biased subset of one entity's profitable expiry days.
-            - Unlabeled days are not confirmed clean, so precision and ordinary recall for manipulation in general are unknown.
-            - Feature thresholds were frozen in `docs/PREREGISTRATION.md` before evaluation.
-            - Tier-1 public data cannot identify trader identity.
-            - A negative detector result is scientifically meaningful and is not evidence that alleged conduct did or did not occur.
-            """
-        )
-        panel_end()
-
-    with right:
-        panel_start("Documentation", "Primary project documents generated or reviewed in this repository.")
-        for title, path in (
-            ("Paper-style generated report", DOCS / "REPORT.md"),
-            ("Pre-registration", DOCS / "PREREGISTRATION.md"),
-            ("Methods and source verification", DOCS / "METHODS.md"),
-            ("Data sources and gotchas", DOCS / "DATA.md"),
-        ):
-            if path.exists():
-                with st.expander(f"{title} · {path.name}", expanded=False):
-                    text = path.read_text(encoding="utf-8")
-                    st.markdown(text[:18000] + ("\n\n…" if len(text) > 18000 else ""))
-            else:
-                st.caption(f"Missing {path}")
-        panel_end()
-
-        panel_start("Reproduce locally", "Core commands; large public-data downloads are rebuilt rather than committed.")
-        st.code(
-            "python -m pip install -e '.[dev]'\n"
-            "sentinel features --index BANKNIFTY\n"
-            "sentinel evaluate --freeze-check\n"
-            "sentinel sensitivity --index BANKNIFTY --no-changepoint\n"
-            "sentinel report\n"
-            "streamlit run app/streamlit_app.py",
-            language="bash",
-        )
-        panel_end()
 
 
 def main() -> None:
-    inject_css()
-    hero()
-    eval_payload = read_json_cached(str(RESULTS / "tier1_banknifty.json"))
-    holdout = read_json_cached(str(RESULTS / "holdout_nifty_may2025.json"))
-    qa = read_json_cached(str(RESULTS / "data_qa.json"))
-
-    tabs = st.tabs(
-        ["Overview", "Intelligence", "Day forensics", "Evaluation", "Data quality", "Methods"],
-        on_change="rerun",
-    )
-    if tabs[0].open:
-        with tabs[0]:
-            overview_tab(eval_payload, holdout, qa)
-    if tabs[1].open:
-        with tabs[1]:
-            expiry_tab()
-    if tabs[2].open:
-        with tabs[2]:
-            day_tab()
-    if tabs[3].open:
-        with tabs[3]:
-            evaluation_tab(eval_payload)
-    if tabs[4].open:
-        with tabs[4]:
-            qa_tab(qa)
-    if tabs[5].open:
-        with tabs[5]:
-            methods_tab(holdout)
-
+    css = (ROOT / "app" / "brutalist.css").read_text(encoding="utf-8")
+    logo = (ROOT / "app" / "assets" / "expiry-sentinel-logo.svg").read_text(encoding="utf-8")
+    results = load_json("results.json")
+    st.markdown(f"<style>{css}</style>", unsafe_allow_html=True)
     st.markdown(
-        """
-        <div class="brutal-footer">
-          <h2>Explore<br/>The Evidence</h2>
-          <div class="mega-button">Patterns · Never Traders</div>
-          <div class="footer-meta">
-            <span>Expiry Sentinel · Public-data research</span>
-            <span>No trading signals · No investment advice</span>
-          </div>
-        </div>
-        """,
+        f'<header class="masthead"><div class="masthead-logo">{logo}</div><div>'
+        "<h1>Expiry Sentinel</h1><p>Can public market data pick out the BANKNIFTY expiry days "
+        "that India's regulator says were manipulated?</p></div></header>"
+        f'<div class="warning-strip">{html.escape(LIMITATION)}</div>',
         unsafe_allow_html=True,
     )
+    finding, days, robustness, method = st.tabs(["Finding", "Expiry days", "Robustness", "Method and data"])
+    with finding:
+        finding_tab(results)
+    with days:
+        days_tab()
+    with robustness:
+        robustness_tab(results)
+    with method:
+        method_tab(results)
 
 
 main()

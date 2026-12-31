@@ -6,7 +6,6 @@
 |---|---|---|---|
 | 1-minute stock OHLCV | Upstox historical candle v3 | public, no token for active cash/index instruments | minute constituent bars |
 | 1-minute index OHLC | Upstox historical candle v3 | public | minute index path |
-| Expired F&O minute candles | Upstox expired instruments | token plus paid plan; optional Tier 2 | A6, A7, B6 |
 | EOD cash bhavcopy | NSE archives | public | official EOD prices/turnover, QA |
 | EOD F&O bhavcopy | NSE archives | public | expiry derivation, option OI, futures turnover |
 | Index membership events | NSE press releases/circulars; optional MIT-licensed reconstruction | public | point-in-time membership |
@@ -25,11 +24,18 @@ The fetcher tries both `archives.nseindia.com` and `nsearchives.nseindia.com` wh
 
 ## Licences and redistribution
 
-Downloaded market data are not committed. `data/raw`, `data/clean`, `data/features` and caches are
-gitignored and rebuilt by scripts. Small labels and manually authored reference metadata are committed.
-Market data remain subject to exchange/vendor terms. The optional point-in-time membership reconstruction
-used by the ingestion adapter is MIT-licensed input; official NSE press releases remain the primary
-evidence for changes.
+[Upstox's API usage policy](https://upstox.com/developer/api-documentation/api-usage-policy) treats sharing or
+showing its market data to third parties as redistribution and does not allow it. So:
+
+- raw bars, caches, price paths and intraday turnover are never committed;
+- the repository and dashboard carry only daily statistics computed from the data: feature values,
+  z-scores, ranks and turnover totals. The only market level among them is the daily India VIX close,
+  which is a control variable;
+- version 1.0 did publish minute-level return paths in `data/deploy/`. They are no longer tracked, but they
+  remain in the git history until it is rewritten.
+
+This is a reading of the policy, not legal advice. NSE files are also subject to NSE's terms. The
+membership reconstruction is MIT-licensed.
 
 ## Known pitfalls
 
@@ -37,7 +43,7 @@ evidence for changes.
    2024-01-17 is approximately half its contemporaneous price because of a later 1:1 bonus. Returns are
    used wherever possible. Rupee turnover uses consistent price-volume scaling and EOD bhavcopy QA.
 2. **Index membership.** Membership and weights are not constant. Factsheets publish limited weights.
-   The project estimates weights from returns and validates them where possible.
+   The project estimates weights from returns and does not validate them.
 3. **Expiry weekdays.** Expiry dates are derived from contract expiry fields in bhavcopy. Weekday rules
    are not used because expiry weekdays changed, holidays shifted individual expiries, and BANKNIFTY
    weeklies were discontinued in November 2024.
@@ -47,18 +53,10 @@ evidence for changes.
    prices are not invented except bounded forward-fill for alignment, as documented in the pre-registration.
 6. **Rate limits.** Upstox documents historical-candle limits of 50 requests/second, 500/minute and
    2,000/30 minutes. The client uses conservative serialized requests, caching and retry with backoff.
-7. **Delisted cash constituents.** Upstox active-cash historical candles do not reliably cover
-   delisted or merged equities. For example HDFC Ltd (merged into HDFC Bank in July 2023) returned
-   HTTP 400 in a January 2023 probe. Consequently, early-2023 broad-market residuals can omit delisted
-   heavyweight constituents; QA reports missing series and this limitation is part of the Tier-1 result.
-8. **No identity in public data.** Prices and volumes cannot identify who traded. The output is a market
+7. **Delisted stocks.** Upstox has no bars for some delisted or merged companies. HDFC Ltd, a large
+   NIFTY 50 member until July 2023, is the important one. It is left out of the market average until then.
+   `results/data_quality.json` lists every member without bars and the expiry days affected.
+8. **Special sessions.** Diwali evening sessions and short disaster-recovery Saturdays are not treated as
+   trading days. Full weekend sessions, such as Budget day on 1 February 2025, are.
+9. **No identity in public data.** Prices and volumes cannot identify who traded. The output is a market
    pattern score only.
-
-## Tiering
-
-- **Tier 1:** free/public data, no authentication.
-- **Tier 2:** expired futures/options candles via `UPSTOX_TOKEN` and a paid Upstox plan.
-- **Tier 3:** optional licensed tick data. No Tier-3 implementation is assumed.
-
-Feature code declares the minimum tier. Evaluation output is separated by tier so the incremental value
-of paid data is measurable.

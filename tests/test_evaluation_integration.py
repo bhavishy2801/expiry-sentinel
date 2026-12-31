@@ -38,6 +38,11 @@ def test_evaluate_index_end_to_end_on_synthetic_feature_table(tmp_path):
             'overnight_gap': float(rng.normal(scale=0.001)),
             'market_day_return': float(rng.normal(scale=0.001)),
             'india_vix_level': 12.0 + float(rng.normal()),
+            'control_event_flags': '',
+            'control_rebalance_day': False,
+            'control_expiry_type': 'weekly',
+            'control_days_since_expiry_rule_change': None,
+            'changepoint_time': '12:00:00',
             'india_vix_change': float(rng.normal(scale=0.1)),
         }
         for feature in ['A1', 'A2', 'A3', 'A4', 'A5', 'A8', 'B1_60', 'B1_30', 'B2', 'B3', 'B4', 'B5', 'B7']:
@@ -55,9 +60,11 @@ def test_evaluate_index_end_to_end_on_synthetic_feature_table(tmp_path):
         freeze_check=True,
         n_permutations=50,
         n_bootstrap=50,
+        n_refits=5,
     )
-    assert (tmp_path / 'results' / 'tier1_banknifty.json').exists()
-    assert (tmp_path / 'results' / 'tier1_banknifty_scored.parquet').exists()
-    assert payload['detectors']['scorecard_intraday']['n_labels'] == 2
-    assert payload['detectors']['scorecard_intraday']['mean_rank_pct'] > 0.5
-    assert 'validity' in payload
+    assert (tmp_path / 'results' / 'evaluation_banknifty.json').exists()
+    assert (tmp_path / 'results' / 'scores_banknifty.parquet').exists()
+    assert payload['registered']['detectors']['scorecard_intraday']['n_labels'] == 2
+    assert payload['registered']['detectors']['scorecard_intraday']['mean_rank_pct'] > 0.5
+    placebo = payload['registered']['validity']['scorecard_intraday']['cross_index_placebo']
+    assert placebo['available'] is False

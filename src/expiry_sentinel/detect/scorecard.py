@@ -11,8 +11,8 @@ from expiry_sentinel.detect.common import (
     reason_from_hits,
     z_columns,
 )
-from expiry_sentinel.features.strategy_a import TIER1_A_FEATURES, TIER2_A_FEATURES
-from expiry_sentinel.features.strategy_b import TIER1_B_FEATURES, TIER2_B_FEATURES
+from expiry_sentinel.features.strategy_a import TIER1_A_FEATURES
+from expiry_sentinel.features.strategy_b import TIER1_B_FEATURES
 
 THRESHOLD_Z = 2.0
 
@@ -23,6 +23,7 @@ def _score_one(
     feature_ids: list[str],
     prefix: str,
     strategy_label: str,
+    threshold: float,
 ) -> pl.DataFrame:
     cols = z_columns(df, feature_ids)
     x = matrix_from_z(df, cols)
@@ -36,7 +37,7 @@ def _score_one(
         for col, value in zip(cols, row, strict=False):
             if not np.isfinite(value):
                 miss += 1
-            elif value > THRESHOLD_Z:
+            elif value > threshold:
                 hits.append((col.removesuffix("_z"), float(value)))
         scores.append(float(len(hits)))
         missing.append(miss + (len(feature_ids) - len(cols)))
@@ -53,16 +54,11 @@ def _score_one(
     )
 
 
-def scorecard_scores(df: pl.DataFrame, *, tier: int = 1) -> pl.DataFrame:
+def scorecard_scores(df: pl.DataFrame, *, threshold: float = THRESHOLD_Z) -> pl.DataFrame:
     """Return per-day scorecard outputs for both alleged strategy footprints."""
 
-    a_features = list(TIER1_A_FEATURES)
-    b_features = list(TIER1_B_FEATURES)
-    if tier >= 2:
-        a_features += list(TIER2_A_FEATURES)
-        b_features += list(TIER2_B_FEATURES)
-    a = _score_one(df, feature_ids=a_features, prefix="scorecard_A", strategy_label="intraday reversal")
-    b = _score_one(df, feature_ids=b_features, prefix="scorecard_B", strategy_label="extended close move")
+    a = _score_one(df, feature_ids=TIER1_A_FEATURES, prefix="scorecard_A", strategy_label="intraday reversal", threshold=threshold)
+    b = _score_one(df, feature_ids=TIER1_B_FEATURES, prefix="scorecard_B", strategy_label="extended close move", threshold=threshold)
     return a.join(b, on=["date", "index"], how="full").with_columns(
         pl.coalesce(["date", "date_right"]).alias("date"),
         pl.coalesce(["index", "index_right"]).alias("index"),
