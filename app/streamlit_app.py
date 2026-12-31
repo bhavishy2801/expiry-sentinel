@@ -268,7 +268,8 @@ def power_chart(results: dict[str, Any], strategy: str) -> None:
     limit = injection["alpha"]
     fig.add_hline(y=limit, line={"color": MUTED, "width": 1.5, "dash": "dash"}, annotation_text=f"false-positive limit = {limit:.0%}")
     fig.update_yaxes(range=[0, 0.5], tickformat=".0%", title="Synthetic footprints flagged")
-    fig.update_xaxes(title="Added turnover, share of the traded window")
+    # Without an explicit type Plotly parses "30%" as the number 30 and drops the labels.
+    fig.update_xaxes(type="category", title="Added turnover, share of the traded window")
     fig.update_layout(hovermode="x unified")
     show(fig, height=400, alt="Share of synthetic footprints flagged by size, at one false-positive rate")
 
