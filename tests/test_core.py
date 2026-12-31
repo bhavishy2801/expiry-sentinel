@@ -171,3 +171,11 @@ def test_price_scale_invariance_property():
         assert compute_strategy_a_raw(day)['A1'] == pytest.approx(compute_strategy_a_raw(scaled)['A1'])
 
     check()
+
+
+def test_forward_fill_stops_after_the_limit():
+    from expiry_sentinel.clean.bars import forward_fill
+
+    nan = np.nan
+    x = np.array([[nan], [1.0], [nan], [nan], [nan], [nan], [2.0], [nan]])
+    assert forward_fill(x, 3)[:, 0].tolist() == pytest.approx([nan, 1, 1, 1, 1, nan, 2, 2], nan_ok=True)

@@ -4,14 +4,13 @@ build-backend = "hatchling.build"
 
 [project]
 name = "expiry-sentinel"
-version = "0.1.0"
-description = "Public-data footprints alleged in expiry-day index manipulation research"
+version = "1.1.0"
+description = "Tests whether public data can pick out expiry days alleged to be manipulated"
 readme = "README.md"
 requires-python = ">=3.11"
 license = {text = "MIT"}
 authors = [{name = "Expiry Sentinel contributors"}]
 dependencies = [
-  "duckdb>=1.2.0",
   "httpx>=0.28.0",
   "numpy>=2.1.0",
   "plotly>=6.0.0",

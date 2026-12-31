@@ -596,6 +596,9 @@ def raw_feature_row(ctx: DayContext, changepoint_windows: ChangepointWindows | N
 
     inputs = ctx.inputs
     row = _merge_rows(compute_strategy_a_raw(inputs), compute_strategy_b_raw(inputs))
+    # Index levels are vendor data that may not be redistributed, and nothing downstream needs them.
+    for level in ("level_1430", "settlement_value"):
+        row.pop(level)
     for name, (cp_start, cp_end) in (changepoint_windows or {}).items():
         variant = compute_strategy_a_raw(
             inputs, changepoint_search_start=cp_start, changepoint_search_end=cp_end

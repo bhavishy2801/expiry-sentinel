@@ -58,26 +58,55 @@ The project uses the rule in SEBI's master-circular chapter on exchange-traded d
 Source: SEBI, *Chapter 5: Exchange Traded Derivatives* (master-circular extraction, December 2024),
 <https://www.sebi.gov.in/sebi_data/commondocs/dec-2024/RE_Chapter%205%20-%20Exchange%20Traded%20Derivatives%20FINAL_1_p.pdf>.
 The same formulation appears in earlier SEBI master circulars, so it applies to the 2023–2025 study
-period. NSE Clearing circulars use equivalent wording. The implementation treats the official closing
-index value as the settlement value when available; the exact closing calculation remains an exchange
-process, not something this project independently certifies.
+period. NSE Clearing circulars use equivalent wording. The implementation does **not** use the official
+closing value. It uses the close of the 15:29 bar, because no official closing series was collected. Only
+feature B5 depends on it.
 
 ## Point-in-time membership
 
-The ingestion layer supports two sources:
+Membership comes from the MIT-licensed `marketcalls/india-index-pit-universe` reconstruction, which is
+itself built from official change announcements and archived official lists. It is not an official feed.
+Intervals are half-open: a stock is a member from its start date up to, but not including, its end date.
+Placeholder `DUMMY...` listings that NSE adds during demergers are skipped because they never trade.
 
-1. manually curated NSE press-release/circular events; and
-2. the MIT-licensed `marketcalls/india-index-pit-universe` reconstruction, which itself is derived from
-   official change announcements and archived official lists.
-
-The second source is a convenience input, not an official exchange feed. QA compares resulting
-membership with official press releases for major changes. For BANKNIFTY, two relevant verified changes
+For BANKNIFTY, two relevant verified changes
 are Bank of Baroda replacing RBL Bank effective 31 March 2022 and Canara Bank replacing Bandhan Bank
 effective 30 September 2024. In December 2025 the index expanded from 12 to 14 names with Union Bank
 and Yes Bank added; this is outside the primary evaluation period but matters for later ingestion.
 
-## Statistical interpretation
+## Index weights
 
-Positive-unlabeled learning is required because unlabeled days are not confirmed clean. AUROC computed
-against unlabeled-as-negative is reported only as a lower-bound-style diagnostic. Rank metrics are the
-primary evidence because they match the surveillance triage use case.
+Daily weights are not public, so they are estimated: least squares of five-minute index returns on member
+returns over the previous 20 trading days, with weights non-negative and summing to one. The problem is
+solved exactly with non-negative least squares, so the answer does not depend on a starting point or on
+which days were processed first. Estimates were not checked against published factsheet weights.
+
+## Ranking statistics
+
+- **Rank percentile.** 1 is the most suspicious day and 0.5 is chance. Ties share their average rank.
+- **Permutation p-value.** One-sided: how often randomly chosen days rank at least as high on average.
+- **Circular-shift p-value.** Slides the alleged days through time as a block, keeping their spacing.
+- **Label-window p-value.** Compares the alleged days only with expiries between the first and the last.
+- **Holm correction.** Covers the three detectors and three non-random baselines on both label groups.
+
+## Positive-unlabeled learning
+
+Days that SEBI did not name are not known to be clean, so they are unlabeled rather than negative.
+
+- The usual theory assumes labels are a random sample of true positives. SEBI picked high-profit days, so
+  that assumption fails and no estimate of true recall is possible.
+- The assumed share of true positives (2%, 5%, 10%) only shifts every score by a constant. Rankings are
+  identical, so it is not a sensitivity check.
+- The registered version scores alleged days out of sample but other days in sample. The exploratory
+  version scores every day out of fold, by day or by calendar month. Its p-value refits the model for each
+  shuffled label set, because scores trained on the true labels cannot be tested with fixed scores.
+
+## Synthetic injection
+
+Extra trading of `q` times the window's turnover is added to a real day. Price impact is
+`0.8 * daily volatility * sqrt(q * window share of the day's turnover)`, built up linearly while trading and
+halving every 60 minutes afterwards. The day then goes through the full feature, baseline and detector
+chain. Each score's cut-off is the lowest value that at most 5% of the un-injected expiry days reach.
+
+The impact law is an assumption, not an estimate. The pattern is still a simplified version of the alleged
+one, so detection rates are optimistic if real activity was less regular.
