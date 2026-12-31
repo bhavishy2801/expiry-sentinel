@@ -35,7 +35,7 @@ from expiry_sentinel.evaluate.validity import (
 )
 from expiry_sentinel.features.strategy_a import TIER1_A_FEATURES
 from expiry_sentinel.features.strategy_b import TIER1_B_FEATURES
-from expiry_sentinel.storage import atomic_write_json, sha256_file
+from expiry_sentinel.storage import atomic_write_json, sha256_text_crlf
 
 PRIMARY_START = date(2023, 1, 1)
 PRIMARY_END = date(2025, 3, 31)
@@ -45,7 +45,7 @@ STRATEGIES = {"A": "intraday", "B": "marking_close"}
 
 
 def preregistration_hash(settings: Settings) -> str:
-    return sha256_file(settings.preregistration_path)
+    return sha256_text_crlf(settings.preregistration_path)
 
 
 def check_or_create_freeze(settings: Settings, *, freeze_check: bool) -> str:

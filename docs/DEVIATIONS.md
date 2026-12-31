@@ -51,6 +51,7 @@ the headline metrics before and after.
 | One approximate set of RBI dates was repeated for three years | Dates taken from the RBI schedules |
 | Recall@k broke ties by calendar order | Expected value under random tie-breaking |
 | Read errors were treated as "no data" | They now stop the run |
+| The frozen hash covered Windows line endings, so a clean clone reported the plan as edited and stopped | The check hashes the same text with fixed line endings; the plan and recorded hash are unchanged |
 | Changepoint sensitivity was registered but never run | Run |
 
 ## Added after the results were known (exploratory)

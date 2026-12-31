@@ -32,6 +32,17 @@ def _replace_with_retry(tmp_name: str, path: Path, *, attempts: int = 8) -> None
         raise last_error
 
 
+def sha256_text_crlf(path: Path) -> str:
+    """Hash a text file as if it had Windows line endings.
+
+    The protocol was frozen from a Windows checkout, so its recorded hash covers CRLF bytes. Git stores LF.
+    Normalizing makes the same text match the recorded hash on every platform.
+    """
+
+    data = path.read_bytes().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n")
+    return hashlib.sha256(data).hexdigest()
+
+
 def sha256_file(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as fh:

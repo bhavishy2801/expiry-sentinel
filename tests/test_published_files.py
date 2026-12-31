@@ -19,7 +19,7 @@ from expiry_sentinel.evaluate.run import (
     load_labels,
 )
 from expiry_sentinel.report.build import readme_block, render_report
-from expiry_sentinel.storage import sha256_file
+from expiry_sentinel.storage import sha256_text_crlf
 
 ROOT = Path(__file__).resolve().parents[1]
 RESULTS = ROOT / "results"
@@ -82,7 +82,17 @@ def test_published_ranks_follow_from_the_committed_feature_table():
 
 
 def test_the_frozen_plan_is_unchanged():
-    assert sha256_file(ROOT / "docs" / "PREREGISTRATION.md") == load("preregistration_freeze.json")["sha256"]
+    assert sha256_text_crlf(ROOT / "docs" / "PREREGISTRATION.md") == load("preregistration_freeze.json")["sha256"]
+
+
+def test_the_plan_hash_does_not_depend_on_line_endings(tmp_path):
+    text = (ROOT / "docs" / "PREREGISTRATION.md").read_bytes().replace(b"\r\n", b"\n")
+    (tmp_path / "lf.md").write_bytes(text)
+    (tmp_path / "crlf.md").write_bytes(text.replace(b"\n", b"\r\n"))
+    (tmp_path / "edited.md").write_bytes(text + b"x")
+    frozen = load("preregistration_freeze.json")["sha256"]
+    assert sha256_text_crlf(tmp_path / "lf.md") == sha256_text_crlf(tmp_path / "crlf.md") == frozen
+    assert sha256_text_crlf(tmp_path / "edited.md") != frozen
 
 
 def test_labels_match_the_counts_in_the_order():
