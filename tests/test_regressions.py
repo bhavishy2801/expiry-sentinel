@@ -202,3 +202,11 @@ def test_worker_processes_are_spawned_on_every_platform():
 
     with worker_pool(2) as pool:
         assert pool._mp_context.get_start_method() == "spawn"
+
+
+def test_rebuild_check_ignores_float_noise_but_not_real_changes():
+    from scripts.compare_rebuild import differences
+
+    old = {"p": 0.09, "rows": [1, None, "x"]}
+    assert differences(old, {"p": 0.09 + 1e-13, "rows": [1, None, "x"]})[0] == []
+    assert len(differences(old, {"p": 0.091, "rows": [1, 2, "x", 3]})[0]) == 3

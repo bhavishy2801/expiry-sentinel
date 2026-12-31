@@ -40,3 +40,4 @@ jobs:
         run: |
           sentinel reproduce --from-features
           git diff --stat
+          python scripts/compare_rebuild.py

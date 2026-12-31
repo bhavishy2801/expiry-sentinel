@@ -66,6 +66,7 @@ ignore_missing_imports = true
 [tool.pytest.ini_options]
 addopts = "-q"
 testpaths = ["tests"]
+pythonpath = ["."]
 markers = [
   "integration: tests requiring network or downloaded data",
 ]
