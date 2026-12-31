@@ -25,6 +25,18 @@ results/*
 !results/.gitkeep
 !results/*.json
 !results/*.parquet
+!results/v1/
+!results/figures/
+results/figures/*
+!results/figures/*.svg
+!results/figures/*.png
+
+# Price paths and intraday turnover derived from Upstox bars. Upstox's API usage policy does not allow
+# redistribution, so these stay local.
+data/deploy/
+
+# Output of `sentinel demo`
+demo_output/
 
 # Local secrets and OS/editor noise
 .env
