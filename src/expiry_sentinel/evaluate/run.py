@@ -1,29 +1,47 @@
-"""Frozen evaluation orchestration."""
+"""Pre-registered evaluation, its validity checks, and separately labeled exploratory analyses."""
 
 from __future__ import annotations
 
 import json
-from collections.abc import Iterable
 from datetime import UTC, date, datetime
 from pathlib import Path
+from typing import cast
 
+import numpy as np
 import polars as pl
 
 from expiry_sentinel.config import Settings, get_settings
-from expiry_sentinel.detect.anomaly import anomaly_scores
+from expiry_sentinel.detect.anomaly import AnomalyModel, anomaly_scores
 from expiry_sentinel.detect.baselines import trivial_baseline_scores
-from expiry_sentinel.detect.pu import PRIORS, pu_scores
+from expiry_sentinel.detect.common import descending_rank_pct, matrix_from_z
+from expiry_sentinel.detect.pu import PRIORS, pu_out_of_fold_scores, pu_scores, refit_permutation_p
 from expiry_sentinel.detect.scorecard import scorecard_scores
+from expiry_sentinel.evaluate.inference import (
+    benjamini_hochberg,
+    circular_shift_p,
+    fixed_fpr_threshold,
+    holm,
+    paired_bootstrap_difference,
+    upper_tail_p,
+    wilson_interval,
+    windowed_permutation_p,
+)
 from expiry_sentinel.evaluate.metrics import label_metrics, rank_evaluation_to_dict
 from expiry_sentinel.evaluate.validity import (
     confound_residual_evaluation,
-    placebo_rank_summary,
+    cross_index_placebo,
+    nonexpiry_placebo,
     regime_distribution_test,
 )
+from expiry_sentinel.features.strategy_a import TIER1_A_FEATURES
+from expiry_sentinel.features.strategy_b import TIER1_B_FEATURES
 from expiry_sentinel.storage import atomic_write_json, sha256_file
 
 PRIMARY_START = date(2023, 1, 1)
 PRIMARY_END = date(2025, 3, 31)
+ORDER_DATE = date(2025, 7, 3)
+ANALYSIS_VERSION = "1.1"
+STRATEGIES = {"A": "intraday", "B": "marking_close"}
 
 
 def preregistration_hash(settings: Settings) -> str:
@@ -76,232 +94,304 @@ def load_feature_table(settings: Settings, index: str) -> pl.DataFrame:
     return pl.read_parquet(path)
 
 
-def join_all_scores(df: pl.DataFrame, labels: pl.DataFrame, *, index: str, tier: int = 1) -> pl.DataFrame:
-    """Compute detector and trivial-baseline score frames and join them to features."""
+def label_dates_for(labels: pl.DataFrame, index: str, strategy: str) -> list[date]:
+    return (
+        labels.filter(pl.col("index").eq(index.upper()), pl.col("strategy").eq(strategy))
+        .sort("date")
+        .get_column("date")
+        .to_list()
+    )
+
+
+def join_all_scores(df: pl.DataFrame, labels: pl.DataFrame, *, index: str) -> pl.DataFrame:
+    """Join every registered detector and baseline score to the feature rows."""
 
     joined = df
-    for frame in (
-        scorecard_scores(df, tier=tier),
-        anomaly_scores(df, tier=tier),
-        trivial_baseline_scores(df),
-    ):
+    frames = [scorecard_scores(df), anomaly_scores(df), trivial_baseline_scores(df)]
+    for strategy, group in STRATEGIES.items():
+        frames.append(pu_scores(df, label_dates_for(labels, index, group), strategy=strategy, priors=PRIORS))
+    for frame in frames:
         joined = joined.join(frame, on=["date", "index"], how="left")
-    for strategy, label in (("A", "intraday"), ("B", "marking_close")):
-        label_dates = labels.filter(
-            pl.col("index").eq(index.upper()), pl.col("strategy").eq(label)
-        ).get_column("date").to_list()
-        joined = joined.join(
-            pu_scores(df, label_dates, strategy=strategy, tier=tier, priors=PRIORS),
-            on=["date", "index"],
-            how="left",
-        )
     return joined
 
 
-def _evaluate_column(
-    scored: pl.DataFrame,
-    score_column: str,
-    label_dates: Iterable[date],
-    *,
-    n_permutations: int,
-    n_bootstrap: int,
-) -> dict[str, object]:
-    if score_column not in scored.columns:
-        return {"error": f"missing score column {score_column}"}
-    result = label_metrics(
-        scored.get_column("date").to_list(),
-        scored.get_column(score_column).to_list(),
-        label_dates,
-        n_permutations=n_permutations,
-        n_bootstrap=n_bootstrap,
+def score_like_population(frame: pl.DataFrame, population: pl.DataFrame) -> pl.DataFrame:
+    """Score other days with the detectors as fitted on the ranking population."""
+
+    out = frame.join(scorecard_scores(frame), on=["date", "index"], how="left")
+    columns = []
+    for strategy, features in (("A", TIER1_A_FEATURES), ("B", TIER1_B_FEATURES)):
+        cols = [f"{f}_z" for f in features]
+        model = AnomalyModel(matrix_from_z(population, cols))
+        columns.append(pl.Series(f"anomaly_{strategy}_score", model.score(matrix_from_z(frame, cols))))
+    return out.with_columns(
+        *columns,
+        pl.col("index_day_return").abs().alias("baseline_abs_return_score"),
+        pl.col("index_intraday_range").alias("baseline_range_score"),
     )
-    return rank_evaluation_to_dict(result)
 
 
-def _nonexpiry_placebo_summary(
-    all_features: pl.DataFrame,
-    score_column: str,
-    labeled_scores: list[float],
-) -> dict[str, object]:
-    """Compare labeled expiry-day scores with the non-expiry score distribution."""
+def _rank_block(scored: pl.DataFrame, column: str, dates: list[date], n_perm: int, n_boot: int) -> dict[str, object]:
+    return rank_evaluation_to_dict(
+        label_metrics(
+            scored.get_column("date").to_list(),
+            scored.get_column(column).to_list(),
+            dates,
+            n_permutations=n_perm,
+            n_bootstrap=n_boot,
+        )
+    )
 
-    base = all_features.filter(pl.col("day_type").eq("nonexpiry")) if "day_type" in all_features.columns else all_features
-    if score_column not in base.columns or base.height < 5 or not labeled_scores:
-        return {"available": False, "reason": "insufficient non-expiry rows or missing score column"}
-    placebo = base.get_column(score_column).to_numpy().astype(float)
-    placebo = placebo[pl.Series(placebo).is_finite().to_numpy()]
-    if placebo.size < 5:
-        return {"available": False, "reason": "insufficient finite placebo scores"}
-    percentiles = [float((placebo <= x).mean()) for x in labeled_scores]
-    return {
-        "available": True,
-        "n_nonexpiry": int(placebo.size),
-        "nonexpiry_mean": float(placebo.mean()),
-        "nonexpiry_q95": float(pl.Series(placebo).quantile(0.95) or 0.0),
-        "labeled_score_percentile_in_nonexpiry_distribution": percentiles,
-        "mean_labeled_percentile": float(sum(percentiles) / len(percentiles)),
-        "interpretation": (
-            "If labeled scores are not separated from this placebo distribution, the detector may be "
-            "measuring ordinary volatile trading rather than an expiry-specific footprint."
-        ),
-    }
+
+def detector_columns() -> list[tuple[str, str, str, dict[str, object]]]:
+    """`(name, score column, label group, extra fields)` for every registered evaluation."""
+
+    rows: list[tuple[str, str, str, dict[str, object]]] = []
+    for strategy, group in STRATEGIES.items():
+        rows.append((f"scorecard_{group}", f"scorecard_{strategy}_score", group, {}))
+        rows.append((f"anomaly_{group}", f"anomaly_{strategy}_score", group, {}))
+        for prior in PRIORS:
+            name = f"pu_{strategy}_{int(prior * 100):02d}"
+            rows.append((name, f"{name}_score", group, {"assumed_prior": prior}))
+        for base in ("random", "abs_return", "turnover", "range"):
+            rows.append((f"baseline_{base}_{group}", f"baseline_{base}_score", group, {}))
+    return rows
 
 
 def build_validity_appendix(
     settings: Settings,
     all_features: pl.DataFrame,
-    scored_expiry: pl.DataFrame,
+    scored: pl.DataFrame,
     labels: pl.DataFrame,
     index: str,
     *,
+    start: date,
+    end: date,
     n_permutations: int,
-    placebo_features: pl.DataFrame | None = None,
 ) -> dict[str, object]:
-    """Build machine-generated placebo, confound and regime diagnostics.
+    """Pre-registered placebo and confound checks for each detector and the two strongest baselines."""
 
-    Non-expiry placebos use the primary evaluation window even when the stored feature table extends
-    into a later regime-study period. Regime comparisons intentionally use the full stored sample.
+    window = all_features.filter(pl.col("date").is_between(start, end))
+    placebo = score_like_population(window.filter(pl.col("day_type") == "nonexpiry"), scored)
+    other_index = "NIFTY" if index == "BANKNIFTY" else "BANKNIFTY"
+    other: pl.DataFrame | None = None
+    if feature_table_path(settings, other_index).exists():
+        raw = load_feature_table(settings, other_index).filter(
+            pl.col("date").is_in(scored.get_column("date").to_list())
+        )
+        other = score_like_population(raw, raw) if raw.height else None
+
+    checks: dict[str, object] = {}
+    for strategy, group in STRATEGIES.items():
+        dates = label_dates_for(labels, index, group)
+        for name, column in _validity_columns(strategy):
+            labeled = scored.filter(pl.col("date").is_in(dates)).get_column(column)
+            cross: dict[str, object] = {"available": False, "reason": f"no {other_index} feature rows"}
+            if other is not None:
+                cross = cross_index_placebo(
+                    other, column, scored.get_column("date").to_list(), dates, n_permutations=n_permutations
+                )
+            checks[f"{name}_{group}"] = {
+                "nonexpiry_placebo": nonexpiry_placebo(
+                    placebo.get_column(column).to_numpy(), labeled.to_numpy()
+                ),
+                "cross_index_placebo": {"comparison_index": other_index, **cross},
+                "confound_residual": confound_residual_evaluation(
+                    scored, column, dates, n_permutations=n_permutations
+                ),
+            }
+    return checks
+
+
+def _validity_columns(strategy: str) -> list[tuple[str, str]]:
+    return [
+        ("scorecard", f"scorecard_{strategy}_score"),
+        ("anomaly", f"anomaly_{strategy}_score"),
+        ("baseline_abs_return", "baseline_abs_return_score"),
+        ("baseline_range", "baseline_range_score"),
+    ]
+
+
+def flagged_days(scored: pl.DataFrame, placebo: pl.DataFrame, *, alpha: float = 0.05) -> dict[str, object]:
+    """Days flagged against non-expiry placebo days, before and after Benjamini-Hochberg correction.
+
+    The cut-off is set on the first half of the placebo days and its false-positive rate is measured on
+    the second half. Per-day p-values then use all placebo days.
     """
 
-    placebo_frame = placebo_features if placebo_features is not None else all_features
-    placebo_scored = placebo_frame.join(scorecard_scores(placebo_frame), on=["date", "index"], how="left")
+    out: dict[str, object] = {}
+    middle = placebo.height // 2
+    for strategy, group in STRATEGIES.items():
+        columns = _validity_columns(strategy)
+        for name, column in columns if group == "intraday" else columns[:2]:
+            key = name if name.startswith("baseline") else f"{name}_{group}"
+            reference = placebo.get_column(column).drop_nulls().to_numpy()
+            scores = scored.get_column(column).drop_nulls().to_numpy()
+            threshold = fixed_fpr_threshold(placebo[:middle].get_column(column).drop_nulls().to_numpy(), alpha)
+            check = placebo[middle:].get_column(column).drop_nulls().to_numpy()
+            hits = int((check >= threshold).sum())
+            p = upper_tail_p(scores, reference)
+            out[key] = {
+                "alpha": alpha,
+                "n_expiry_days": len(scores),
+                "n_placebo_days": len(reference),
+                "flagged_uncorrected": int((p <= alpha).sum()),
+                "flagged_after_benjamini_hochberg": int((benjamini_hochberg(p) <= alpha).sum()),
+                "placebo_false_positive_rate_held_out": hits / len(check),
+                "placebo_false_positive_rate_ci95": list(wilson_interval(hits, len(check))),
+                "n_held_out_placebo_days": len(check),
+            }
+    return out
 
-    index_labels = labels.filter(pl.col("index").eq(index.upper()))
-    intraday = index_labels.filter(pl.col("strategy").eq("intraday")).get_column("date").to_list()
-    close = index_labels.filter(pl.col("strategy").eq("marking_close")).get_column("date").to_list()
-    validity: dict[str, object] = {}
-    for strategy, column, label_dates in (
-        ("intraday", "scorecard_A_score", intraday),
-        ("marking_close", "scorecard_B_score", close),
-    ):
-        label_scores: list[float] = []
-        if column in scored_expiry.columns:
-            rows = scored_expiry.filter(pl.col("date").is_in(label_dates)).select(column).drop_nulls()
-            label_scores = [float(x) for x in rows.get_column(column).to_list()]
-        validity[f"{strategy}_nonexpiry_placebo"] = _nonexpiry_placebo_summary(placebo_scored, column, label_scores)
-        validity[f"{strategy}_confound_residual"] = confound_residual_evaluation(
-            scored_expiry,
-            column,
-            label_dates,
-            control_columns=["overnight_gap", "market_day_return", "index_intraday_range", "india_vix_level", "india_vix_change"],
-            n_permutations=n_permutations,
-        )
 
-    # Cross-index same-date placebo when the counterpart feature table exists.
-    other = "NIFTY" if index.upper() == "BANKNIFTY" else "BANKNIFTY"
-    try:
-        other_features = load_feature_table(settings, other)
-        other_scored = other_features.join(scorecard_scores(other_features), on=["date", "index"], how="left")
-        validity["cross_index_same_date_placebo"] = {
-            "comparison_index": other,
-            "intraday": placebo_rank_summary(other_scored, "scorecard_A_score", intraday),
-            "marking_close": placebo_rank_summary(other_scored, "scorecard_B_score", close),
+def exploratory_analyses(
+    scored: pl.DataFrame,
+    labels: pl.DataFrame,
+    index: str,
+    detectors: dict[str, dict[str, object]],
+    all_features: pl.DataFrame,
+    *,
+    start: date,
+    end: date,
+    n_permutations: int,
+    n_refits: int,
+) -> dict[str, object]:
+    """Analyses added after the pre-registered evaluation was known. None replaces a registered result."""
+
+    # The three PU priors give one ranking, and the random baseline tests nothing, so neither inflates
+    # the family.
+    family = {
+        name: cast(float, block["permutation_p"])
+        for name, block in detectors.items()
+        if block.get("permutation_p") is not None
+        and not name.startswith("baseline_random")
+        and not name.endswith(("_02", "_10"))
+    }
+    result: dict[str, object] = {
+        "holm_adjusted_p": holm(family),
+        "holm_family_size": len(family),
+        "time_aware": {},
+        "pu_out_of_fold": {},
+        "detector_minus_abs_return": {},
+    }
+    dates = scored.get_column("date").to_list()
+    for strategy, group in STRATEGIES.items():
+        wanted = set(label_dates_for(labels, index, group))
+        is_label = np.array([d in wanted for d in dates])
+        if is_label.sum() < 2:
+            continue
+        columns = {
+            f"scorecard_{group}": f"scorecard_{strategy}_score",
+            f"anomaly_{group}": f"anomaly_{strategy}_score",
+            f"pu_{strategy}_05": f"pu_{strategy}_05_score",
+            f"baseline_abs_return_{group}": "baseline_abs_return_score",
+            f"baseline_range_{group}": "baseline_range_score",
         }
-    except Exception as exc:
-        validity["cross_index_same_date_placebo"] = {"available": False, "reason": str(exc)}
+        ranks = {name: descending_rank_pct(scored.get_column(c).to_numpy()) for name, c in columns.items()}
+        for name, rank in ranks.items():
+            if not np.isfinite(rank).all():
+                continue
+            p_window, mean_window, n_window = windowed_permutation_p(
+                rank, is_label, n_permutations=n_permutations
+            )
+            cast(dict, result["time_aware"])[name] = {
+                "circular_shift_p": circular_shift_p(rank, is_label),
+                "label_window_p": p_window,
+                "label_window_mean_rank_pct": mean_window,
+                "label_window_days": n_window,
+                "lag1_autocorrelation": float(np.corrcoef(rank[:-1], rank[1:])[0, 1]),
+            }
+        base = ranks[f"baseline_abs_return_{group}"][is_label]
+        for name in list(columns)[:3]:
+            difference, interval = paired_bootstrap_difference(ranks[name][is_label], base)
+            cast(dict, result["detector_minus_abs_return"])[name] = {
+                "mean_rank_pct_difference": difference,
+                "ci95": list(interval),
+                "n_labels": int(is_label.sum()),
+            }
+        for by_month in (False, True):
+            scores = pu_out_of_fold_scores(scored, wanted, strategy=strategy, by_month=by_month)
+            metrics = label_metrics(dates, scores.tolist(), wanted, n_permutations=0)
+            cast(dict, result["pu_out_of_fold"])[
+                f"pu_{strategy}_{'leave_month_out' if by_month else 'leave_day_out'}"
+            ] = {
+                "mean_rank_pct": metrics.mean_rank_pct,
+                "bootstrap_ci95_mean_rank_pct": metrics.bootstrap_ci95_mean_rank_pct,
+                "recall_at": metrics.recall_at,
+                "n_labels": metrics.n_labels,
+                "n_population": metrics.n_population,
+                "refit_permutation_p": refit_permutation_p(
+                    scored, wanted, strategy=strategy, by_month=by_month, n_permutations=n_refits
+                ),
+                "n_refit_permutations": n_refits,
+            }
 
-    expiry_all = all_features.filter(pl.col("day_type").eq("expiry")) if "day_type" in all_features.columns else all_features
-    if expiry_all.height:
-        expiry_all = expiry_all.join(scorecard_scores(expiry_all), on=["date", "index"], how="left")
-        validity["regime_2025_07_03"] = {
-            "intraday": regime_distribution_test(expiry_all, "scorecard_A_score", date(2025, 7, 3)),
-            "marking_close": regime_distribution_test(expiry_all, "scorecard_B_score", date(2025, 7, 3)),
-        }
-    validity["sensitivity_note"] = (
-        "Baseline-window/changepoint sensitivity requires recomputing feature tables with alternative frozen "
-        "settings; run the sensitivity CLI/workflow before interpreting the final report."
-    )
-    return validity
+    window = all_features.filter(pl.col("date").is_between(start, end))
+    placebo = window.filter(pl.col("day_type") == "nonexpiry").sort("date")
+    if placebo.height >= 40:
+        # Fitting the anomaly model on odd-month placebo days keeps it independent of both the expiry
+        # days it scores and the even-month placebo days that calibrate it.
+        fit = placebo.filter(pl.col("date").dt.month() % 2 == 1)
+        calibration = score_like_population(placebo.filter(pl.col("date").dt.month() % 2 == 0), fit)
+        result["flagged_days"] = flagged_days(score_like_population(_features_only(scored), fit), calibration)
+
+    expiry = all_features.filter(pl.col("day_type") == "expiry").sort("date")
+    regime = score_like_population(expiry, scored)
+    result["regime_after_order_2025_07_03"] = {
+        name: regime_distribution_test(regime.filter(pl.col("date") >= start), column, ORDER_DATE)
+        for name, column in {
+            "scorecard_intraday": "scorecard_A_score",
+            "scorecard_marking_close": "scorecard_B_score",
+            "anomaly_intraday": "anomaly_A_score",
+            "anomaly_marking_close": "anomaly_B_score",
+        }.items()
+    }
+    return result
+
+
+def _features_only(scored: pl.DataFrame) -> pl.DataFrame:
+    drop = [c for c in scored.columns if c.startswith(("scorecard_", "anomaly_", "baseline_", "pu_"))]
+    return scored.drop(drop)
 
 
 def evaluate_index(
     index: str,
     *,
     settings: Settings | None = None,
-    tier: int = 1,
     freeze_check: bool = False,
     start: date = PRIMARY_START,
     end: date = PRIMARY_END,
     n_permutations: int = 10_000,
     n_bootstrap: int = 10_000,
+    n_refits: int = 1_000,
     output_name: str | None = None,
 ) -> dict[str, object]:
-    """Run the frozen evaluation for one index and write a results JSON artifact."""
+    """Run the registered evaluation plus clearly separated exploratory analyses for one index."""
 
     settings = settings or get_settings()
-    # The freeze is established before labels are loaded in this function.
+    index = index.upper()
+    # The freeze is checked before labels are loaded in this function.
     prereg_hash = check_or_create_freeze(settings, freeze_check=freeze_check)
     labels = load_labels(settings)
-    all_features = load_feature_table(settings, index)
-    features = all_features.filter(
-        pl.col("date").ge(start),
-        pl.col("date").le(end),
-        pl.col("day_type").eq("expiry"),
-    ).sort("date")
+    all_features = load_feature_table(settings, index).sort("date")
+    features = all_features.filter(pl.col("date").is_between(start, end), pl.col("day_type") == "expiry")
     if features.height == 0:
         raise RuntimeError(f"no expiry-day feature rows for {index} in {start}..{end}")
-    scored = join_all_scores(features, labels, index=index.upper(), tier=tier)
+    scored = join_all_scores(features, labels, index=index)
 
-    index_labels = labels.filter(pl.col("index").eq(index.upper()))
-    intraday_labels = index_labels.filter(pl.col("strategy").eq("intraday")).get_column("date").to_list()
-    close_labels = index_labels.filter(pl.col("strategy").eq("marking_close")).get_column("date").to_list()
-
-    detectors: dict[str, object] = {}
-    for name, column, label_dates, label_group in [
-        ("scorecard_intraday", "scorecard_A_score", intraday_labels, "intraday"),
-        ("scorecard_marking_close", "scorecard_B_score", close_labels, "marking_close"),
-        ("anomaly_intraday", "anomaly_A_score", intraday_labels, "intraday"),
-        ("anomaly_marking_close", "anomaly_B_score", close_labels, "marking_close"),
-    ]:
+    detectors: dict[str, dict[str, object]] = {}
+    for name, column, group, extra in detector_columns():
         detectors[name] = {
             "score_column": column,
-            "label_group": label_group,
-            **_evaluate_column(
-                scored,
-                column,
-                label_dates,
-                n_permutations=n_permutations,
-                n_bootstrap=n_bootstrap,
-            ),
+            "label_group": group,
+            **extra,
+            **_rank_block(scored, column, label_dates_for(labels, index, group), n_permutations, n_bootstrap),
         }
-    for strategy, label_dates, group in (
-        ("A", intraday_labels, "intraday"),
-        ("B", close_labels, "marking_close"),
-    ):
-        for prior in PRIORS:
-            column = f"pu_{strategy}_{int(prior * 100):02d}_score"
-            detectors[f"pu_{strategy}_{int(prior * 100):02d}"] = {
-                "score_column": column,
-                "label_group": group,
-                "assumed_prior": prior,
-                **_evaluate_column(
-                    scored,
-                    column,
-                    label_dates,
-                    n_permutations=n_permutations,
-                    n_bootstrap=n_bootstrap,
-                ),
-            }
-    for base in ("baseline_random", "baseline_abs_return", "baseline_turnover", "baseline_range"):
-        for group, label_dates in (("intraday", intraday_labels), ("marking_close", close_labels)):
-            detectors[f"{base}_{group}"] = {
-                "score_column": f"{base}_score",
-                "label_group": group,
-                **_evaluate_column(
-                    scored,
-                    f"{base}_score",
-                    label_dates,
-                    n_permutations=n_permutations,
-                    n_bootstrap=n_bootstrap,
-                ),
-            }
-
-    generated_at = datetime.now(UTC).isoformat()
     payload: dict[str, object] = {
         "metadata": {
-            "generated_at": generated_at,
-            "index": index.upper(),
-            "tier": tier,
+            "analysis_version": ANALYSIS_VERSION,
+            "data_source": settings.data_source,
+            "index": index,
             "period": {"start": start.isoformat(), "end": end.isoformat()},
             "preregistration_sha256": prereg_hash,
             "labels_are_allegations_not_findings": True,
@@ -316,79 +406,82 @@ def evaluate_index(
         },
         "population": {
             "expiry_days": features.height,
-            "intraday_labels": len(intraday_labels),
-            "marking_close_labels": len(close_labels),
+            "first_expiry": str(features.get_column("date").min()),
+            "last_expiry": str(features.get_column("date").max()),
+            "nonexpiry_days_in_period": all_features.filter(
+                pl.col("date").is_between(start, end), pl.col("day_type") == "nonexpiry"
+            ).height,
+            **{f"{g}_labels": len(label_dates_for(labels, index, g)) for g in STRATEGIES.values()},
         },
-        "detectors": detectors,
-        "validity": build_validity_appendix(
-            settings,
-            all_features,
+        "registered": {
+            "detectors": detectors,
+            "validity": build_validity_appendix(
+                settings,
+                all_features,
+                scored,
+                labels,
+                index,
+                start=start,
+                end=end,
+                n_permutations=n_permutations,
+            ),
+        },
+        "exploratory": exploratory_analyses(
             scored,
             labels,
-            index.upper(),
+            index,
+            detectors,
+            all_features,
+            start=start,
+            end=end,
             n_permutations=n_permutations,
-            placebo_features=all_features.filter(
-                pl.col("date").ge(start),
-                pl.col("date").le(end),
-            ),
+            n_refits=n_refits,
         ),
     }
     settings.results_dir.mkdir(parents=True, exist_ok=True)
-    name = output_name or f"tier{tier}_{index.lower()}.json"
-    atomic_write_json(settings.results_dir / name, payload)
-    scored.write_parquet(settings.results_dir / f"tier{tier}_{index.lower()}_scored.parquet")
+    atomic_write_json(settings.results_dir / (output_name or f"evaluation_{index.lower()}.json"), payload)
+    keep = ["date", "index", *[c for c in scored.columns if c.endswith(("_score", "_z", "_rank_pct"))]]
+    extra_columns = [
+        c for c in scored.columns if c.endswith(("_reason", "_top_features", "_missing_features"))
+    ]
+    scored.select(*keep, *extra_columns, "changepoint_time", "control_expiry_type").write_parquet(
+        settings.results_dir / f"scores_{index.lower()}.parquet"
+    )
     return payload
 
 
 def run_nifty_may2025_holdout(settings: Settings | None = None) -> dict[str, object]:
-    """Score the three NIFTY May 2025 labels once with the fixed transparent scorecard.
+    """Score the May 2025 NIFTY expiries with the fixed scorecard, which has no fitted parameters.
 
-    The primary BANKNIFTY artifact must already exist. Only the rule scorecard is transferred because it
-    has no fitted parameters or thresholds estimated from data; anomaly/PU models are not refit on the
-    out-of-time NIFTY population in this Tier-1 implementation.
+    Registered as "score once". Version 1.0 did that on 2026-12-03. This is a re-run on corrected
+    features, so it is no longer an untouched holdout and is reported as such.
     """
 
     settings = settings or get_settings()
-    primary = settings.results_dir / "tier1_banknifty.json"
-    if not primary.exists():
-        raise RuntimeError("run the primary frozen BANKNIFTY evaluation before the holdout")
     prereg_hash = check_or_create_freeze(settings, freeze_check=True)
-    labels = load_labels(settings).filter(
-        pl.col("index").eq("NIFTY"),
-        pl.col("strategy").eq("marking_close"),
-        pl.col("date").ge(date(2025, 5, 1)),
-        pl.col("date").le(date(2025, 5, 31)),
+    start, end = date(2025, 5, 1), date(2025, 5, 31)
+    dates = [d for d in label_dates_for(load_labels(settings), "NIFTY", "marking_close") if start <= d <= end]
+    features = (
+        load_feature_table(settings, "NIFTY")
+        .filter(pl.col("date").is_between(start, end), pl.col("day_type") == "expiry")
+        .sort("date")
     )
-    label_dates = labels.get_column("date").to_list()
-    features = load_feature_table(settings, "NIFTY").filter(
-        pl.col("date").ge(date(2025, 5, 1)),
-        pl.col("date").le(date(2025, 5, 31)),
-        pl.col("day_type").eq("expiry"),
-    ).sort("date")
     if features.height == 0:
         raise RuntimeError("no NIFTY May 2025 expiry feature rows")
-    scored = features.join(scorecard_scores(features, tier=1), on=["date", "index"], how="left")
-    result = label_metrics(
-        scored.get_column("date").to_list(),
-        scored.get_column("scorecard_B_score").to_list(),
-        label_dates,
-        n_permutations=10_000,
-        n_bootstrap=10_000,
-    )
-    rows = []
-    for row in scored.select("date", "scorecard_B_score", "scorecard_B_reason").iter_rows(named=True):
-        rows.append({k: (v.isoformat() if isinstance(v, date) else v) for k, v in row.items()})
+    scored = features.join(scorecard_scores(features), on=["date", "index"], how="left")
     payload: dict[str, object] = {
         "metadata": {
-            "generated_at": datetime.now(UTC).isoformat(),
+            "analysis_version": ANALYSIS_VERSION,
             "preregistration_sha256": prereg_hash,
-            "scored_once_after_primary": True,
-            "detector_scope": "fixed transparent scorecard only; no model is fitted or thresholded on NIFTY/2025 data",
+            "rerun_after_bug_fixes": True,
             "labels_are_allegations_not_findings": True,
         },
-        "population": {"nifty_expiry_days_may2025": scored.height, "labels": len(label_dates)},
-        "scorecard_marking_close": rank_evaluation_to_dict(result),
-        "rows": rows,
+        "population": {"nifty_expiry_days_may2025": scored.height, "labels": len(dates)},
+        "scorecard_marking_close": _rank_block(scored, "scorecard_B_score", dates, 10_000, 10_000),
+        "rows": [
+            {k: (v.isoformat() if isinstance(v, date) else v) for k, v in row.items()}
+            for row in scored.select("date", "scorecard_B_score", "scorecard_B_top_features").to_dicts()
+        ],
     }
     atomic_write_json(settings.results_dir / "holdout_nifty_may2025.json", payload)
     return payload
